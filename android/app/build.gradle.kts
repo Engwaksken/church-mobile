@@ -18,7 +18,7 @@ if (file("google-services.json").exists()) {
 }
 
 android {
-    namespace = "org.pentecostal.app"
+    namespace = "stpaulskyebando.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
