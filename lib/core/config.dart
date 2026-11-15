@@ -9,5 +9,5 @@ class AppConfig {
   );
 
   /// Used until the church name loads from the website's site settings.
-  static const String appName = String.fromEnvironment('APP_NAME', defaultValue: 'Church App');
+  static const String appName = String.fromEnvironment('APP_NAME', defaultValue: 'St Paul Kyebando');
 }

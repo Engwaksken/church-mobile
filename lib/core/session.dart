@@ -78,8 +78,10 @@ class Session extends ChangeNotifier {
   /// Member profile; for staff without a member record, their own name and contact details.
   Map<String, dynamic> member = const {};
   Account account = const Account({});
+  /// Church name, subtitle and logo from the website's site settings (System name and logo).
   String churchName = '';
   String siteSubtitle = '';
+  String logoUrl = '';
 
   /// Shown on the sign-in screen after the server ends the session.
   String? notice;
@@ -100,6 +102,7 @@ class Session extends ChangeNotifier {
       final church = Map<String, dynamic>.from(data['church'] as Map? ?? {});
       churchName = (church['name'] as String?)?.trim() ?? '';
       siteSubtitle = (church['subtitle'] as String?)?.trim() ?? '';
+      logoUrl = (church['logo_url'] as String?)?.trim() ?? '';
       notifyListeners();
     } on ApiException catch (e) {
       debugPrint('Could not load church branding: ${e.message}');
@@ -192,6 +195,8 @@ class Session extends ChangeNotifier {
     if (church is Map) {
       final name = '${church['name'] ?? ''}'.trim();
       if (name.isNotEmpty) churchName = name;
+      final logo = '${church['logo_url'] ?? ''}'.trim();
+      if (logo.isNotEmpty) logoUrl = logo;
     }
   }
 

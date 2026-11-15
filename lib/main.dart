@@ -9,6 +9,7 @@ import 'core/theme.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/notifications_screen.dart';
+import 'widgets/ui.dart';
 
 final _navigator = GlobalKey<NavigatorState>();
 final _messenger = GlobalKey<ScaffoldMessengerState>();
@@ -37,13 +38,18 @@ class MemberApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider.value(
       value: session,
-      child: MaterialApp(
-        title: AppConfig.appName,
-        debugShowCheckedModeBanner: false,
-        navigatorKey: _navigator,
-        scaffoldMessengerKey: _messenger,
-        theme: buildAppTheme(),
-        home: const _Root(),
+      child: ListenableBuilder(
+        listenable: session,
+        builder: (context, home) => MaterialApp(
+          // The system name from the website's site settings once it has loaded.
+          title: session.churchName.isNotEmpty ? session.churchName : AppConfig.appName,
+          debugShowCheckedModeBanner: false,
+          navigatorKey: _navigator,
+          scaffoldMessengerKey: _messenger,
+          theme: buildAppTheme(),
+          home: home,
+        ),
+        child: const _Root(),
       ),
     );
   }
@@ -62,7 +68,7 @@ class _Root extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset('assets/icons/logo.png', height: 96, cacheHeight: 288, semanticLabel: 'Church logo'),
+                const ChurchLogo(size: 96),
                 const SizedBox(height: 28),
                 const CircularProgressIndicator(),
               ],

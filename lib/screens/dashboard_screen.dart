@@ -120,7 +120,7 @@ class _Welcome extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(7),
             decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: Image.asset('assets/icons/logo.png', width: 46, height: 46, cacheWidth: 138),
+            child: const ChurchLogo(size: 46),
           ),
         ],
       ),
