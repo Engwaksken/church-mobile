@@ -8,38 +8,59 @@ import '../widgets/remote_view.dart';
 import '../widgets/ui.dart';
 import 'home_shell.dart';
 import 'notifications_screen.dart';
+import 'staff_pledges_screen.dart';
+import 'work_screen.dart';
 
-/// Home: welcome, daily Bible verse, pledge summary, latest announcements and upcoming programs.
+/// Home: welcome, daily Bible verse, the member's pledge summary or the staff member's work,
+/// latest announcements and upcoming programs.
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key, required this.onOpenTab});
+  const DashboardScreen({super.key, required this.onOpen});
 
-  /// Switches the bottom navigation tab (1 = Giving, 3 = Church).
-  final void Function(int index) onOpenTab;
+  /// Shows another part of the app (and an inner tab).
+  final void Function(Section section, [int? tab]) onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final api = context.read<Session>().api;
+    final session = context.read<Session>();
+    final api = session.api;
     return Scaffold(
-      appBar: AppBar(leading: const MenuButton(), title: const Text('Home'), actions: const [NotificationBell()]),
+      appBar: AppBar(
+        leading: const MenuButton(),
+        title: const Text('Home'),
+        actions: [if (context.watch<Session>().account.isMember) const NotificationBell()],
+      ),
       body: RemoteView(
-        load: () => api.get('dashboard'),
+        load: () async {
+          final data = await api.get('dashboard');
+          // Keep the menu and tabs in step with permissions changed on the website.
+          session.updateAccount(data['account']);
+          return data;
+        },
         builder: (context, data) {
+          final account = context.watch<Session>().account;
           final member = Map<String, dynamic>.from(data['member'] as Map? ?? {});
           final verses = List<Map<String, dynamic>>.from(data['verses'] as List? ?? []);
           final pledges = Map<String, dynamic>.from(data['pledges'] as Map? ?? {});
+          final work = Map<String, dynamic>.from(data['work'] as Map? ?? {});
           final announcements = List<Map<String, dynamic>>.from(data['announcements'] as List? ?? []);
           final programs = List<Map<String, dynamic>>.from(data['programs'] as List? ?? []);
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
-              _Welcome(member: member),
+              _Welcome(member: member, account: account),
+              if (account.hasWork) ...[
+                SectionTitle('My work', trailing: TextButton(onPressed: () => onOpen(Section.work), child: const Text('All tasks'))),
+                _WorkSummary(work: work, account: account),
+              ],
               if (verses.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 for (final (i, v) in verses.indexed) _VerseCard(verse: v, featured: i == 0),
               ],
-              SectionTitle('My pledges', trailing: TextButton(onPressed: () => onOpenTab(1), child: const Text('View'))),
-              _PledgeSummary(pledges: pledges),
-              SectionTitle('Announcements', trailing: TextButton(onPressed: () => onOpenTab(3), child: const Text('All'))),
+              if (account.isMember) ...[
+                SectionTitle('My pledges', trailing: TextButton(onPressed: () => onOpen(Section.giving, 0), child: const Text('View'))),
+                _PledgeSummary(pledges: pledges),
+              ],
+              SectionTitle('Announcements', trailing: TextButton(onPressed: () => onOpen(Section.church, 0), child: const Text('All'))),
               if (announcements.isEmpty) const EmptyNote(icon: Icons.notifications_none, text: 'No announcements right now.'),
               for (final a in announcements) _AnnouncementCard(announcement: a),
               const SectionTitle('Upcoming programs'),
@@ -54,13 +75,15 @@ class DashboardScreen extends StatelessWidget {
 }
 
 class _Welcome extends StatelessWidget {
-  const _Welcome({required this.member});
+  const _Welcome({required this.member, required this.account});
 
   final Map<String, dynamic> member;
+  final Account account;
 
   @override
   Widget build(BuildContext context) {
-    final firstName = asText(member['full_name'], 'Member').split(' ').first;
+    final firstName = asText(member['full_name'], account.fullName.isEmpty ? 'friend' : account.fullName).split(' ').first;
+    final role = account.role;
     Widget tag(String text) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(20)),
@@ -85,8 +108,9 @@ class _Welcome extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    tag('Member No: ${asText(member['member_no'], '-')}'),
+                    if (account.isMember) tag('Member No: ${asText(member['member_no'], '-')}'),
                     if (asText(member['pledge_no']).isNotEmpty) tag('Pledge No: ${member['pledge_no']}'),
+                    if (role.isNotEmpty && role.toLowerCase() != 'member') tag(role),
                   ],
                 ),
               ],
@@ -99,6 +123,75 @@ class _Welcome extends StatelessWidget {
             child: Image.asset('assets/icons/logo.png', width: 46, height: 46, cacheWidth: 138),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Quick actions and figures for the tools assigned to a staff member or leader.
+class _WorkSummary extends StatelessWidget {
+  const _WorkSummary({required this.work, required this.account});
+
+  final Map<String, dynamic> work;
+  final Account account;
+
+  @override
+  Widget build(BuildContext context) {
+    final pledges = Map<String, dynamic>.from(work['pledges'] as Map? ?? {});
+    final offertory = Map<String, dynamic>.from(work['offertory'] as Map? ?? {});
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    void openWork() => Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkScreen(embedded: false)));
+    final actions = <(IconData, String, VoidCallback)>[
+      if (account.canManagePledges) ...[
+        (Icons.handshake_outlined, 'Pledges', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffPledgesScreen()))),
+        (Icons.add_task, 'New pledge', () => openNewPledge(context)),
+      ],
+      for (final tool in Account.collectionTools)
+        if (account.can(tool) && collectionTools.containsKey(tool) && !(tool == 'pledge_payment' && account.canManagePledges))
+          (collectionTools[tool]!.$2, collectionTools[tool]!.$1.replaceFirst('Record ', ''), openWork),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (pledges.isNotEmpty) ...[
+              Row(
+                children: [
+                  Expanded(child: _Figure(label: 'Pledges paid this month', value: ugx(pledges['paid_this_month']))),
+                  Container(width: 1, height: 36, color: AppColors.outline),
+                  const SizedBox(width: 16),
+                  Expanded(child: _Figure(label: 'Outstanding balance', value: ugx(pledges['balance']))),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text('${asText(pledges['open'], '0')} open pledges', style: TextStyle(color: muted, fontSize: 13)),
+              const Divider(height: 24),
+            ],
+            if (offertory.isNotEmpty) ...[
+              Row(
+                children: [
+                  Expanded(child: _Figure(label: 'Offertory this month', value: ugx(offertory['this_month']))),
+                  Container(width: 1, height: 36, color: AppColors.outline),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _Figure(
+                      label: offertory['last_date'] == null ? 'Last offertory' : 'Last · ${formatDate(offertory['last_date'], 'd MMM')}',
+                      value: offertory['last_date'] == null ? '-' : ugx(offertory['last_total']),
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 24),
+            ],
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final a in actions) ActionChip(avatar: Icon(a.$1, size: 18), label: Text(a.$2), onPressed: a.$3)],
+            ),
+          ],
+        ),
       ),
     );
   }

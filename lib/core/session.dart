@@ -27,6 +27,43 @@ class SecureTokenStore implements TokenStore {
 
 enum SessionStatus { loading, signedOut, signedIn }
 
+/// What the signed-in login may see, from the server's `account` block.
+///
+/// Capabilities: `member` (own giving, profile, notifications), the collection tools
+/// (`offertory`, `tithe`, `thanksgiving`, `pledge_payment`, `contribution`, `good_samaritan`)
+/// and `pledges` (manage all pledges). They follow the permissions set on the church website.
+class Account {
+  const Account(this.data);
+
+  final Map<String, dynamic> data;
+
+  static const collectionTools = ['offertory', 'tithe', 'thanksgiving', 'pledge_payment', 'contribution', 'good_samaritan'];
+
+  List<String> get capabilities => List<String>.from(data['capabilities'] as List? ?? const []);
+
+  /// Older servers send no account block; their sign-ins are always members.
+  bool get isMember => data.isEmpty ? true : data['is_member'] == true;
+
+  String get role => '${data['role'] ?? ''}'.trim();
+  String get fullName => '${data['full_name'] ?? ''}'.trim();
+  String get username => '${data['username'] ?? ''}'.trim();
+
+  bool can(String capability) => capabilities.contains(capability);
+
+  /// True when any staff tool is assigned (collections or pledge management).
+  bool get hasWork => canManagePledges || collectionTools.any(can);
+  bool get canManagePledges => can('pledges');
+}
+
+/// A staff sign-in waiting for the code emailed to the user.
+class PendingSignIn {
+  const PendingSignIn({required this.challenge, required this.maskedEmail, required this.message});
+
+  final String challenge;
+  final String maskedEmail;
+  final String message;
+}
+
 /// Signed-in state for the whole app.
 class Session extends ChangeNotifier {
   Session({required this.api, required this.store}) {
@@ -37,20 +74,31 @@ class Session extends ChangeNotifier {
   final TokenStore store;
 
   SessionStatus status = SessionStatus.loading;
+
+  /// Member profile; for staff without a member record, their own name and contact details.
   Map<String, dynamic> member = const {};
+  Account account = const Account({});
+  String churchName = '';
   String siteSubtitle = '';
 
   /// Shown on the sign-in screen after the server ends the session.
   String? notice;
 
-  /// Called each time a member is signed in or a saved sign-in is restored (used to register for push).
+  /// Called each time someone is signed in or a saved sign-in is restored (used to register for push).
   void Function()? onSignedIn;
 
-  /// Loads the church subtitle configured in the website's site settings.
+  /// Name shown in menus and greetings.
+  String get displayName {
+    final name = '${member['full_name'] ?? ''}'.trim();
+    return name.isNotEmpty ? name : (account.fullName.isNotEmpty ? account.fullName : 'Friend');
+  }
+
+  /// Loads the church name and subtitle configured in the website's site settings.
   Future<void> loadBranding() async {
     try {
       final data = await api.get('branding');
       final church = Map<String, dynamic>.from(data['church'] as Map? ?? {});
+      churchName = (church['name'] as String?)?.trim() ?? '';
       siteSubtitle = (church['subtitle'] as String?)?.trim() ?? '';
       notifyListeners();
     } on ApiException catch (e) {
@@ -74,15 +122,14 @@ class Session extends ChangeNotifier {
     }
     api.token = saved;
     try {
-      final data = await api.get('me');
-      member = Map<String, dynamic>.from(data['member'] as Map);
+      _apply(await api.get('me'));
       _set(SessionStatus.signedIn);
       onSignedIn?.call();
     } on ApiException catch (e) {
       if (e.isUnauthorized) {
         await _forget();
       } else {
-        // Offline or server trouble: keep the member signed in and let screens retry.
+        // Offline or server trouble: stay signed in and let screens retry.
         _set(SessionStatus.signedIn);
       }
     } catch (e) {
@@ -92,12 +139,38 @@ class Session extends ChangeNotifier {
     }
   }
 
-  Future<void> signIn(String identifier, String password) async {
+  /// Signs in with a membership or pledge number, username or email. Returns a [PendingSignIn]
+  /// when the server asks for the emailed code (staff accounts), otherwise null once signed in.
+  Future<PendingSignIn?> signIn(String identifier, String password) async {
     final data = await api.post('login', {
       'identifier': identifier.trim(),
       'password': password,
       'device_name': 'Mobile app (${defaultTargetPlatform.name})',
     });
+    if (data['requires_code'] == true) {
+      return PendingSignIn(
+        challenge: '${data['challenge']}',
+        maskedEmail: '${data['masked_email'] ?? ''}',
+        message: '${data['message'] ?? 'We emailed you a sign-in code.'}',
+      );
+    }
+    await _signedIn(data);
+    return null;
+  }
+
+  /// Finishes a staff sign-in with the code from the email.
+  Future<void> verifyCode(PendingSignIn pending, String code) async {
+    final data = await api.post('verify_login_code', {'challenge': pending.challenge, 'code': code.trim()});
+    await _signedIn(data);
+  }
+
+  /// Emails a new code for a pending staff sign-in; returns the server's message.
+  Future<String> resendCode(PendingSignIn pending) async {
+    final data = await api.post('resend_login_code', {'challenge': pending.challenge});
+    return '${data['message'] ?? 'A new code was sent.'}';
+  }
+
+  Future<void> _signedIn(Map<String, dynamic> data) async {
     final token = data['token'] as String;
     api.token = token;
     try {
@@ -106,15 +179,32 @@ class Session extends ChangeNotifier {
       // Stay signed in for this launch even if the device cannot save the token.
       debugPrint('Could not save the sign-in: $e');
     }
-    member = Map<String, dynamic>.from(data['member'] as Map);
+    _apply(data);
     notice = null;
     _set(SessionStatus.signedIn);
     onSignedIn?.call();
   }
 
-  /// Replaces the signed-in member's details after the member edits their profile.
+  void _apply(Map<String, dynamic> data) {
+    member = Map<String, dynamic>.from(data['member'] as Map? ?? {});
+    account = Account(Map<String, dynamic>.from(data['account'] as Map? ?? {}));
+    final church = data['church'];
+    if (church is Map) {
+      final name = '${church['name'] ?? ''}'.trim();
+      if (name.isNotEmpty) churchName = name;
+    }
+  }
+
+  /// Replaces the signed-in profile after it is edited or reloaded.
   void updateMember(Map<String, dynamic> value) {
     member = value;
+    notifyListeners();
+  }
+
+  /// Replaces the account block (for example when the profile is reloaded and permissions changed).
+  void updateAccount(Object? value) {
+    if (value is! Map) return;
+    account = Account(Map<String, dynamic>.from(value));
     notifyListeners();
   }
 
@@ -135,6 +225,7 @@ class Session extends ChangeNotifier {
   Future<void> _forget() async {
     api.token = null;
     member = const {};
+    account = const Account({});
     await _clearStore();
     _set(SessionStatus.signedOut);
   }

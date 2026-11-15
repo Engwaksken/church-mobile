@@ -5,8 +5,9 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://pentacostal.kemmytech.com/api/member/',
+    defaultValue: 'https://church.kemmytech.com/api/member/',
   );
 
-  static const String appName = 'Pentecostal Church';
+  /// Used until the church name loads from the website's site settings.
+  static const String appName = String.fromEnvironment('APP_NAME', defaultValue: 'Church App');
 }

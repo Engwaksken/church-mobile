@@ -6,8 +6,10 @@ import '../core/config.dart';
 import '../core/session.dart';
 import '../widgets/ui.dart';
 import 'forgot_password_screen.dart';
+import 'verify_code_screen.dart';
 
-/// Sign in with a membership number or pledge number and the member's portal password.
+/// Sign in with a membership or pledge number, or the website username or email, and the website password.
+/// Accounts without a member record then enter a code emailed to them.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -37,7 +39,10 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await context.read<Session>().signIn(_identifier.text, _password.text);
+      final pending = await context.read<Session>().signIn(_identifier.text, _password.text);
+      if (pending != null && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VerifyCodeScreen(pending: pending)));
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -51,10 +56,11 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final notice = context.watch<Session>().notice;
+    final session = context.watch<Session>();
+    final notice = session.notice;
     return AuthLayout(
-      title: AppConfig.appName,
-      subtitle: context.watch<Session>().siteSubtitle,
+      title: session.churchName.isNotEmpty ? session.churchName : AppConfig.appName,
+      subtitle: session.siteSubtitle,
       child: Form(
         key: _formKey,
         child: Column(
@@ -62,7 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             Text('Welcome', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Sign in with your membership or pledge number.', style: TextStyle(color: scheme.onSurfaceVariant)),
+            Text('Members, leaders and church staff all sign in here.', style: TextStyle(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 20),
             if (notice != null && _error == null) FormAlert(text: notice, color: scheme.secondaryContainer),
             if (_error != null) FormAlert(text: _error!, color: scheme.errorContainer, icon: Icons.error_outline),
@@ -71,13 +77,13 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _identifier,
               textInputAction: TextInputAction.next,
               autocorrect: false,
-              textCapitalization: TextCapitalization.characters,
+              keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                labelText: 'Membership or pledge number',
-                hintText: 'e.g. RCOU-2026-0001 or P-001',
+                labelText: 'Member no, pledge no, username or email',
+                hintText: 'e.g. P-001 or your website username',
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your membership or pledge number.' : null,
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your membership number, pledge number, username or email.' : null,
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -119,7 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              'Use the same password as the church member website.',
+              'Use the same password as the church website. Staff accounts get a sign-in code by email.',
               textAlign: TextAlign.center,
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
             ),

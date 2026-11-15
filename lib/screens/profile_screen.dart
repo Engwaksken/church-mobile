@@ -19,7 +19,7 @@ Future<void> confirmSignOut(BuildContext context, Session session) async {
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Sign out?'),
-      content: const Text('You will need your membership or pledge number and password to sign in again.'),
+      content: const Text('You will need your sign-in details and password to sign in again.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Sign out')),
@@ -29,7 +29,7 @@ Future<void> confirmSignOut(BuildContext context, Session session) async {
   if (ok == true) await session.signOut();
 }
 
-/// Member details, profile photo, edit profile, change password and sign out.
+/// Member details and photo (members), or account details (staff), change password and sign out.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -45,6 +45,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final session = context.watch<Session>();
     final data = await session.api.get('me');
     session.updateMember(Map<String, dynamic>.from(data['member'] as Map? ?? {}));
+    session.updateAccount(data['account']);
     return data;
   }
 
@@ -99,13 +100,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
         load: _load,
         builder: (context, data) {
           final m = Map<String, dynamic>.from(data['member'] as Map? ?? {});
-          final name = asText(m['full_name'], 'Member');
+          final account = context.watch<Session>().account;
+          final isMember = account.isMember;
+          final name = asText(m['full_name'], account.fullName.isEmpty ? 'Member' : account.fullName);
           final photo = asText(m['photo_url']);
           final scheme = Theme.of(context).colorScheme;
           final rows = {
+            if (!isMember) ('Username', Icons.alternate_email): account.username,
+            if (account.role.isNotEmpty && account.role.toLowerCase() != 'member') ('Role', Icons.admin_panel_settings_outlined): account.role,
             ('Membership No', Icons.badge_outlined): m['member_no'],
             ('Pledge No', Icons.handshake_outlined): m['pledge_no'],
             ('Service attended', Icons.church_outlined): m['service_attended'],
+            ('Church zone', Icons.map_outlined): m['church_zone'],
             ('Phone', Icons.phone_outlined): m['phone'],
             ('Email', Icons.email_outlined): m['email'],
             ('Department', Icons.groups_outlined): m['department'],
@@ -138,6 +144,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                           ),
+                          if (isMember)
                           Positioned(
                             right: -8,
                             bottom: -8,
@@ -174,7 +181,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 if (rows.isNotEmpty) ...[
-                  const SectionTitle('My details'),
+                  SectionTitle(isMember ? 'My details' : 'My account'),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -187,7 +194,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
                   child: Text(
-                    'To correct your name, membership number or department, please contact the church office.',
+                    isMember
+                        ? 'To correct your name, membership number or department, please contact the church office.'
+                        : 'Your name, email and role are managed on the church website by an administrator.',
                     style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                   ),
                 ),
@@ -195,6 +204,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Card(
                   child: Column(
                     children: [
+                      if (isMember) ...[
                       ListTile(
                         key: const Key('editProfile'),
                         leading: const IconBadge(Icons.edit_outlined, size: 40),
@@ -204,12 +214,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         onTap: _editProfile,
                       ),
                       const Divider(indent: 16, endIndent: 16),
+                      ],
                       ListTile(
                         leading: const IconBadge(Icons.lock_reset, size: 40),
                         title: const Text('Change password'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordScreen())),
                       ),
+                      if (isMember) ...[
                       const Divider(indent: 16, endIndent: 16),
                       ListTile(
                         key: const Key('openNotificationSettings'),
@@ -219,6 +231,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationSettingsScreen())),
                       ),
+                      ],
                     ],
                   ),
                 ),
@@ -334,7 +347,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Saving…' : 'Change password')),
             const SizedBox(height: 16),
             Text(
-              'Your new password also applies to the church member website. Other devices will be signed out.',
+              'Your new password also applies to the church website. Other devices will be signed out.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
             ),

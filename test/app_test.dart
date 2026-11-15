@@ -4,6 +4,7 @@ import 'package:pentecostal_app/core/api_client.dart';
 import 'package:pentecostal_app/core/push.dart';
 import 'package:pentecostal_app/core/session.dart';
 import 'package:pentecostal_app/main.dart';
+import 'package:pentecostal_app/widgets/pickers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -25,7 +26,20 @@ class MemoryTokenStore implements TokenStore {
 }
 
 const validToken = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const staffToken = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+const challenge = 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd';
 const member = {'id': 1, 'member_no': 'RCOU-2026-0001', 'pledge_no': 'P-001', 'full_name': 'Mary Member'};
+const memberAccount = {'user_id': 5, 'username': 'mary', 'full_name': 'Mary Member', 'role': 'member', 'is_member': true, 'is_staff': false, 'capabilities': ['member']};
+const staffProfile = {'id': 0, 'member_no': null, 'full_name': 'Peter Treasurer', 'email': 'peter@example.test', 'assigned_role': 'Treasurer', 'photo_url': null};
+const staffAccount = {
+  'user_id': 9,
+  'username': 'treasurer',
+  'full_name': 'Peter Treasurer',
+  'role': 'Treasurer',
+  'is_member': false,
+  'is_staff': true,
+  'capabilities': ['offertory', 'pledge_payment', 'pledges'],
+};
 
 /// Bodies sent to update_profile, for assertions.
 final updatedProfiles = <Map<String, dynamic>>[];
@@ -33,6 +47,8 @@ final updatedProfiles = <Map<String, dynamic>>[];
 /// Bodies sent to update_notification_settings, for assertions.
 final savedNotificationSettings = <Map<String, dynamic>>[];
 final recordedCollections = <Map<String, dynamic>>[];
+final savedPledges = <Map<String, dynamic>>[];
+final pledgeQueries = <Map<String, String>>[];
 
 /// Whether the fake member has read their notifications.
 var notificationsRead = false;
@@ -40,7 +56,17 @@ var notificationsRead = false;
 /// Mary's password on the fake server; reset_password changes it.
 var memberPassword = 'Member@123';
 
-/// Fake API: accepts RCOU-2026-0001 or P-001 with [memberPassword]; reset code 123456.
+const pledgeA = {
+  'id': 11, 'pledge_no': 'P-012', 'full_name': 'John Twelve', 'member_no': 'RCOU-2026-0012', 'purpose': 'Annual Pledge 2026', 'status': 'Partial',
+  'amount_pledged': 500000.0, 'amount_paid': 200000.0, 'balance': 300000.0, 'zone_name': 'Zone A', 'service_attended': 'First Service',
+};
+const pledgeB = {
+  'id': 12, 'pledge_no': 'P-120', 'full_name': 'Anna Hundred', 'member_no': 'RCOU-2026-0120', 'purpose': 'Church roof', 'status': 'Pending',
+  'amount_pledged': 100000.0, 'amount_paid': 0.0, 'balance': 100000.0, 'zone_name': '', 'service_attended': '',
+};
+
+/// Fake API: member Mary signs in with RCOU-2026-0001 or P-001 and [memberPassword] (reset code 123456);
+/// staff "treasurer" / Staff@123 gets an emailed code 654321.
 http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   final action = request.url.queryParameters['action'];
   http.Response json(int status, Map<String, dynamic> body) =>
@@ -48,9 +74,18 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
 
   if (action == 'login') {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
-    final okId = ['RCOU-2026-0001', 'P-001'].contains(body['identifier']);
-    if (okId && body['password'] == memberPassword) return json(200, {'success': true, 'token': validToken, 'member': member});
-    return json(401, {'success': false, 'message': 'The membership/pledge number or password is incorrect.'});
+    final okId = ['RCOU-2026-0001', 'P-001', 'mary'].contains(body['identifier']);
+    if (okId && body['password'] == memberPassword) return json(200, {'success': true, 'token': validToken, 'member': member, 'account': memberAccount});
+    if (body['identifier'] == 'treasurer' && body['password'] == 'Staff@123') {
+      return json(200, {'success': true, 'requires_code': true, 'challenge': challenge, 'masked_email': 'pe***@example.test', 'message': 'We emailed a 6-digit sign-in code to pe***@example.test.'});
+    }
+    return json(401, {'success': false, 'message': 'The sign-in details or password are incorrect.'});
+  }
+  if (action == 'verify_login_code') {
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    if (body['challenge'] != challenge) return json(410, {'success': false, 'message': 'This sign-in has expired. Please sign in again.'});
+    if (body['code'] != '654321') return json(422, {'success': false, 'message': 'Incorrect code. 4 attempt(s) remaining.'});
+    return json(200, {'success': true, 'token': staffToken, 'member': staffProfile, 'account': staffAccount});
   }
   if (action == 'forgot_password') {
     return json(200, {'success': true, 'message': 'A 6-digit code has been sent.'});
@@ -62,18 +97,28 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
     return json(200, {'success': true, 'message': 'Your password was reset.'});
   }
   final auth = request.headers['Authorization'];
-  if (expireToken || auth != 'Bearer $validToken') {
+  final staff = auth == 'Bearer $staffToken';
+  if (expireToken || (auth != 'Bearer $validToken' && !staff)) {
     return json(401, {'success': false, 'message': 'Your session has expired. Please sign in again.'});
   }
+  final profile = staff ? staffProfile : member;
+  final account = staff ? staffAccount : memberAccount;
   return switch (action) {
-    'me' => json(200, {'success': true, 'member': member, 'church': {'name': 'Pentecostal Church'}}),
+    'me' => json(200, {'success': true, 'member': profile, 'account': account, 'church': {'name': 'St Paul Kyebando'}}),
     'dashboard' => json(200, {
         'success': true,
-        'member': member,
+        'member': profile,
+        'account': account,
         'verses': [
           {'reference': 'Psalm 118:24', 'verse_text': 'This is the day which the LORD hath made.', 'translation': 'KJV', 'display_date': null},
         ],
-        'pledges': {'total_pledged': 300000.0, 'total_paid': 100000.0, 'balance': 200000.0, 'open': 1},
+        'pledges': staff ? {'total_pledged': 0.0, 'total_paid': 0.0, 'balance': 0.0, 'open': 0} : {'total_pledged': 300000.0, 'total_paid': 100000.0, 'balance': 200000.0, 'open': 1},
+        'work': staff
+            ? {
+                'pledges': {'total_pledged': 600000.0, 'total_paid': 200000.0, 'balance': 400000.0, 'open': 2, 'paid_this_month': 75000.0},
+                'offertory': {'last_date': '2026-11-08', 'last_service': 'Sunday Service', 'last_total': 450000.0, 'this_month': 450000.0},
+              }
+            : <String, dynamic>{},
         'announcements': [
           {'id': 1, 'title': 'Harvest Sunday', 'message': 'Bring your harvest gifts', 'priority': 'Important'},
         ],
@@ -108,11 +153,57 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         return json(200, {'success': true});
       }(),
     'pledges' => json(200, {'success': true, 'items': <Object>[]}),
-    'role_tools' => json(200, {'success': true, 'items': <String>[], 'tools': <String, bool>{}}),
+    'role_tools' => staff
+        ? json(200, {
+            'success': true,
+            'items': ['offertory', 'pledge_payment'],
+            'users': [
+              {'id': 1, 'full_name': 'Peter Treasurer'},
+              {'id': 2, 'full_name': 'Grace Witness'},
+            ],
+            'services': ['Sunday Service', 'Revival'],
+            'methods': ['Cash', 'Mobile Money'],
+            'me': 'Peter Treasurer',
+            'pledges': [pledgeA, pledgeB],
+          })
+        : json(200, {'success': true, 'items': <String>[], 'tools': <String, bool>{}}),
     'record_collection' => () {
-      recordedCollections.add(jsonDecode(request.body) as Map<String, dynamic>);
-      return json(200, {'success': true, 'message': 'Collection recorded.'});
-    }(),
+        recordedCollections.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return json(200, {'success': true, 'message': 'Collection recorded.', 'receipt_no': ''});
+      }(),
+    'pledge_options' => json(200, {
+        'success': true,
+        'types': ['Annual', 'Project', 'Harvest Items', 'Event', 'Other'],
+        'types_ready': true,
+        'statuses': ['Pending', 'Partial', 'Fulfilled', 'Cancelled'],
+        'years': [2026, 2025],
+        'current_year': 2026,
+        'zones': [
+          {'id': 1, 'name': 'Zone A'},
+        ],
+        'services': ['First Service'],
+        'members': [member],
+        'projects': <Object>[],
+        'events': <Object>[],
+      }),
+    'staff_pledges' => () {
+        pledgeQueries.add(request.url.queryParameters);
+        final search = request.url.queryParameters['search'] ?? '';
+        final items = search == '12' ? [pledgeA] : [pledgeA, pledgeB];
+        return json(200, {
+          'success': true,
+          'items': items,
+          'total': items.length,
+          'page': 1,
+          'pages': 1,
+          'stats': {'total': 600000.0, 'paid': 200000.0, 'balance': 400000.0, 'paid_this_month': 75000.0, 'this_year': 500000.0, 'open': 2, 'overdue': 0},
+        });
+      }(),
+    'save_pledge' => () {
+        savedPledges.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return json(200, {'success': true, 'message': 'Pledge recorded successfully.', 'id': 99, 'pledge_no': 'P-001'});
+      }(),
+    'pledge_payments' => json(200, {'success': true, 'items': <Object>[], 'total': 0.0, 'month': '2026-11'}),
     'giving' => request.url.queryParameters['type'] == 'good_samaritan'
         ? json(200, {
             'success': true,
@@ -136,6 +227,8 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   };
 }
 
+const signInLabel = 'Member no, pledge no, username or email';
+
 Session makeSession({String? savedToken, bool expireToken = false}) {
   final api = ApiClient(
     baseUrl: 'https://example.test/api/member/',
@@ -151,12 +244,19 @@ Future<void> signIn(WidgetTester tester, String identifier, String password) asy
   await tester.pumpAndSettle();
 }
 
+/// A tall phone screen so long forms fit.
+void useTallScreen(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 2.5;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   testWidgets('shows sign-in when no token is saved', (tester) async {
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
-    expect(find.text('Membership or pledge number'), findsOneWidget);
+    expect(find.text(signInLabel), findsOneWidget);
   });
 
   testWidgets('asks for both fields before contacting the server', (tester) async {
@@ -165,7 +265,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.tap(find.byKey(const Key('signIn')));
     await tester.pump();
-    expect(find.text('Enter your membership or pledge number.'), findsOneWidget);
+    expect(find.text('Enter your membership number, pledge number, username or email.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
   });
 
@@ -180,6 +280,7 @@ void main() {
     expect(find.text('Welcome back, Mary'), findsOneWidget);
     expect(find.text('This is the day which the LORD hath made.'), findsOneWidget);
     expect(find.text('UGX 200,000'), findsOneWidget);
+    expect(find.text('My work'), findsNothing);
     await tester.scrollUntilVisible(find.text('Harvest Sunday'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Harvest Sunday'), findsOneWidget);
   });
@@ -198,7 +299,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await signIn(tester, 'P-001', 'wrong');
     expect(session.status, SessionStatus.signedOut);
-    expect(find.text('The membership/pledge number or password is incorrect.'), findsOneWidget);
+    expect(find.text('The sign-in details or password are incorrect.'), findsOneWidget);
   });
 
   testWidgets('restores a saved sign-in', (tester) async {
@@ -213,7 +314,7 @@ void main() {
     final session = makeSession(savedToken: 'b' * 64);
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
-    expect(find.text('Membership or pledge number'), findsOneWidget);
+    expect(find.text(signInLabel), findsOneWidget);
     expect((session.store as MemoryTokenStore).token, isNull);
   });
 
@@ -229,7 +330,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
     expect(find.text('Your session has ended. Please sign in again.'), findsOneWidget);
-    expect(find.text('Membership or pledge number'), findsOneWidget);
+    expect(find.text(signInLabel), findsOneWidget);
   });
 
   testWidgets('sign out from the profile tab returns to sign-in', (tester) async {
@@ -245,7 +346,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     await tester.pumpAndSettle();
-    expect(find.text('Membership or pledge number'), findsOneWidget);
+    expect(find.text(signInLabel), findsOneWidget);
     expect((session.store as MemoryTokenStore).token, isNull);
   });
 
@@ -266,17 +367,16 @@ void main() {
     expect(find.text('Contributions'), findsOneWidget);
   });
 
-  testWidgets('role task page explains when collection permissions are not assigned', (tester) async {
+  testWidgets('a member without staff permissions gets no Work tab or work menu', (tester) async {
     final session = makeSession(savedToken: validToken);
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nav-giving')), findsOneWidget);
+    expect(find.byKey(const Key('nav-work')), findsNothing);
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Role Tasks / Collections'), 100, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)));
-    await tester.tap(find.text('Role Tasks / Collections'));
-    await tester.pumpAndSettle();
-    expect(find.text('No collection tasks are assigned to your account. Ask a church administrator to assign the appropriate finance permission.'), findsOneWidget);
+    expect(find.text('CHURCH WORK'), findsNothing);
   });
 
   testWidgets('edits phone and email from the profile without zone data', (tester) async {
@@ -391,5 +491,163 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byKey(const Key('notificationBell')), matching: find.text('1')), findsNothing);
+  });
+
+  /* ------------------------------------------------------------------ staff */
+
+  testWidgets('staff sign in with a username and the emailed code, and get a Work tab', (tester) async {
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'treasurer', 'Staff@123');
+
+    expect(session.status, SessionStatus.signedOut);
+    expect(find.text('We emailed a 6-digit sign-in code to pe***@example.test.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('loginCode')), '111111');
+    await tester.tap(find.byKey(const Key('verifyCode')));
+    await tester.pumpAndSettle();
+    expect(find.text('Incorrect code. 4 attempt(s) remaining.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('loginCode')), '654321');
+    await tester.tap(find.byKey(const Key('verifyCode')));
+    await tester.pumpAndSettle();
+
+    expect(session.status, SessionStatus.signedIn);
+    expect((session.store as MemoryTokenStore).token, staffToken);
+    expect(find.text('Welcome back, Peter'), findsOneWidget);
+    expect(find.text('Treasurer'), findsOneWidget);
+    expect(find.text('My work'), findsOneWidget);
+    expect(find.text('UGX 75,000'), findsOneWidget);
+    // Staff without a member record: Work instead of Giving, and no member pledges or bell.
+    expect(find.byKey(const Key('nav-work')), findsOneWidget);
+    expect(find.byKey(const Key('nav-giving')), findsNothing);
+    expect(find.text('My pledges'), findsNothing);
+    expect(find.byKey(const Key('notificationBell')), findsNothing);
+  });
+
+  testWidgets('staff profile shows the account without member-only options', (tester) async {
+    final session = makeSession(savedToken: staffToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-profile')));
+    await tester.pumpAndSettle();
+    expect(find.text('My account'), findsOneWidget);
+    expect(find.text('treasurer'), findsOneWidget);
+    expect(find.byKey(const Key('editProfile')), findsNothing);
+    expect(find.byKey(const Key('changePhoto')), findsNothing);
+    expect(find.byKey(const Key('openNotificationSettings')), findsNothing);
+  });
+
+  testWidgets('records an offertory with counters picked from the users list', (tester) async {
+    useTallScreen(tester);
+    recordedCollections.clear();
+    final session = makeSession(savedToken: staffToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-work')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tool-offertory')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('envelope')), '300000');
+    await tester.enterText(find.byKey(const Key('loose')), '150000');
+    await tester.pump();
+    expect(find.text('Total UGX 450,000'), findsOneWidget);
+    // Counted by defaults to the signed-in user; choose the witness from the users list.
+    expect(find.descendant(of: find.byKey(const Key('countedBy')), matching: find.text('Peter Treasurer')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('witnessedBy')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pickerSearch')), 'grace');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Grace Witness'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('saveCollection')));
+    await tester.tap(find.byKey(const Key('saveCollection')));
+    await tester.pumpAndSettle();
+
+    final body = recordedCollections.single;
+    expect(body['type'], 'offertory');
+    expect(body['amount'], 450000);
+    expect(body['counted_by'], 'Peter Treasurer');
+    expect(body['witnessed_by'], 'Grace Witness');
+    expect(find.text('Collection recorded.'), findsOneWidget);
+  });
+
+  testWidgets('pledge search sends the pledge number and lists only that pledge', (tester) async {
+    pledgeQueries.clear();
+    final session = makeSession(savedToken: staffToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-work')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('openPledges')));
+    await tester.pumpAndSettle();
+    expect(find.text('Anna Hundred'), findsOneWidget);
+    expect(find.text('UGX 75,000'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('pledgeSearch')), '12');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(pledgeQueries.last['search'], '12');
+    expect(find.text('John Twelve'), findsOneWidget);
+    expect(find.text('Anna Hundred'), findsNothing);
+
+    // Zone filter goes to the server too.
+    await tester.tap(find.text('Zone'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zone A').last);
+    await tester.pumpAndSettle();
+    expect(pledgeQueries.last['zone_id'], '1');
+  });
+
+  testWidgets('a new pledge starts as an Annual Pledge for this year', (tester) async {
+    useTallScreen(tester);
+    savedPledges.clear();
+    final session = makeSession(savedToken: staffToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-work')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('openPledges')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('newPledge')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Annual Pledge'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '2026'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pledgeMember')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pickerSearch')), 'P-1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mary Member'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pledgeAmount')), '250000');
+    await tester.ensureVisible(find.byKey(const Key('savePledge')));
+    await tester.tap(find.byKey(const Key('savePledge')));
+    await tester.pumpAndSettle();
+
+    final body = savedPledges.single;
+    expect(body['member_id'], 1);
+    expect(body['pledge_type'], 'Annual');
+    expect(body['pledge_year'], 2026);
+    expect(body['amount_pledged'], 250000);
+    expect(find.text('Pledge recorded for pledge no P-001.'), findsOneWidget);
+  });
+
+  test('pledge number search matches exactly, like the website', () {
+    final items = [
+      {'full_name': 'A', 'pledge_no': 'P-012'},
+      {'full_name': 'B', 'pledge_no': 'P-120'},
+      {'full_name': 'C', 'pledge_no': '12'},
+      {'full_name': 'Twelve Person', 'pledge_no': 'P-7'},
+    ];
+    expect(searchRecords(items, '12', ['full_name', 'pledge_no']).map((i) => i['full_name']), ['A', 'C']);
+    expect(searchRecords(items, 'P-12', ['full_name', 'pledge_no']).map((i) => i['full_name']), ['A']);
+    expect(searchRecords(items, 'p 007', ['full_name', 'pledge_no']).map((i) => i['full_name']), ['Twelve Person']);
+    expect(searchRecords(items, 'twelve', ['full_name', 'pledge_no']).map((i) => i['full_name']), ['Twelve Person']);
   });
 }
