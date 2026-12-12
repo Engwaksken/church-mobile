@@ -198,7 +198,7 @@ class _CollectionFormState extends State<CollectionForm> {
   Map<String, dynamic>? _member;
   late Map<String, dynamic>? _pledge = widget.pledge;
   String? _projectId;
-  late String? _countedBy = asText(widget.options['me']).isEmpty ? null : asText(widget.options['me']);
+  late String? _countedBy = personName(asText(widget.options['me']), _people);
   String? _witnessedBy;
   bool _saving = false;
 
@@ -206,7 +206,9 @@ class _CollectionFormState extends State<CollectionForm> {
   List<Map<String, dynamic>> get _members => _list('members');
   List<Map<String, dynamic>> get _projects => _list('projects');
   List<Map<String, dynamic>> get _pledges => _list('pledges');
-  List<Map<String, dynamic>> get _users => _list('users');
+  /// Records that give the real name behind a pledge or member number.
+  List<Map<String, dynamic>> get _people => [..._members, ..._pledges];
+  late final List<Map<String, dynamic>> _users = namedUsers(_list('users'), _people);
   List<String> get _services {
     final s = List<String>.from(widget.options['services'] as List? ?? []);
     return s.isEmpty ? const ['Sunday Service', 'Wednesday Bible Study', 'Friday Prayer', 'Special Service', 'Revival', 'Other'] : s;
@@ -259,7 +261,7 @@ class _CollectionFormState extends State<CollectionForm> {
     validator: required ? (m) => m == null || m['id'] == 0 ? 'Select a member' : null : null,
   );
 
-  /// Counted By / Witnessed By: a website user, as on the offertory page.
+  /// Counted By / Witnessed By: a website user, chosen by name.
   Widget _userField(String label, String? value, ValueChanged<String?> onChanged, {Key? key}) {
     final users = _users;
     if (users.isEmpty) {
@@ -277,9 +279,9 @@ class _CollectionFormState extends State<CollectionForm> {
       key: key,
       label: label,
       icon: Icons.badge_outlined,
-      placeholder: 'Choose a user',
+      placeholder: 'Choose a name',
       initialValue: value == null ? null : {'full_name': value},
-      pick: () => showSearchPicker(context, title: label, hint: 'Search users', items: users, label: (u) => asText(u['full_name'])),
+      pick: () => showSearchPicker(context, title: label, hint: 'Search by name', items: users, label: (u) => asText(u['full_name'])),
       display: (u) => asText(u['full_name']),
       onChanged: (u) => onChanged(u == null ? null : asText(u['full_name'])),
     );

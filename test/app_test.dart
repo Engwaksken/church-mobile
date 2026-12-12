@@ -160,6 +160,9 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
             'users': [
               {'id': 1, 'full_name': 'Peter Treasurer'},
               {'id': 2, 'full_name': 'Grace Witness'},
+              {'id': 3, 'full_name': '12'}, // pledge number saved as the name: John Twelve
+              {'id': 4, 'full_name': 'RCOU-2026-0120'}, // member number: Anna Hundred
+              {'id': 5, 'full_name': '999'}, // no matching record
             ],
             'services': ['Sunday Service', 'Revival'],
             'methods': ['Cash', 'Mobile Money'],
@@ -539,6 +542,20 @@ void main() {
     expect(find.byKey(const Key('openNotificationSettings')), findsNothing);
   });
 
+  test('website users are shown by name, not pledge number', () {
+    const people = [
+      {'full_name': 'John Twelve', 'pledge_no': '12', 'member_no': 'MEM-0043'},
+      {'full_name': 'Ann One', 'pledge_no': '7'},
+      {'full_name': 'Ben Two', 'pledge_no': '7'},
+    ];
+    expect(personName('12', people), 'John Twelve');
+    expect(personName('P-012', const [{'full_name': 'Jo', 'pledge_no': 'P-12'}]), 'Jo');
+    expect(personName('MEM-0043', people), 'John Twelve');
+    expect(personName('7', people), isNull); // two people share the number
+    expect(personName('999', people), isNull);
+    expect(personName('Peter Treasurer', people), 'Peter Treasurer');
+  });
+
   testWidgets('records an offertory with counters picked from the users list', (tester) async {
     useTallScreen(tester);
     recordedCollections.clear();
@@ -559,6 +576,12 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('countedBy')), matching: find.text('Peter Treasurer')), findsOneWidget);
     await tester.tap(find.byKey(const Key('witnessedBy')));
     await tester.pumpAndSettle();
+    // Names are listed, never pledge or member numbers.
+    expect(find.text('John Twelve'), findsOneWidget);
+    expect(find.text('Anna Hundred'), findsOneWidget);
+    for (final number in ['12', 'RCOU-2026-0120', '999']) {
+      expect(find.text(number), findsNothing);
+    }
     await tester.enterText(find.byKey(const Key('pickerSearch')), 'grace');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Grace Witness'));

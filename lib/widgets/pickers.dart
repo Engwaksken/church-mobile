@@ -37,6 +37,38 @@ List<Map<String, dynamic>> searchRecords(List<Map<String, dynamic>> items, Strin
   return items.where((i) => fields.any((f) => asText(i[f]).toLowerCase().contains(q))).toList();
 }
 
+/// True when [name] is a pledge or member number ("382", "P-012", "MEM-0043") rather than a person's name.
+bool looksLikeRecordNo(String name) =>
+    RegExp(r'^(?:[a-z]{0,3}[-/]?|[a-z]{4,8}[-/])\d+(?:[-/]\d+)*$', caseSensitive: false).hasMatch(name.replaceAll(RegExp(r'\s'), ''));
+
+/// The name to show for a website user. Some logins have a pledge or member number saved as their name;
+/// the real name then comes from the one person in [people] with that number. Null when it is not known.
+String? personName(String name, List<Map<String, dynamic>> people) {
+  final text = name.trim();
+  if (text.isEmpty) return null;
+  if (!looksLikeRecordNo(text)) return text;
+  for (final field in const ['pledge_no', 'member_no']) {
+    final names = {
+      for (final p in people)
+        if (field == 'pledge_no' ? pledgeNoMatches(text, asText(p[field])) : pledgeKey(asText(p[field])) == pledgeKey(text)) asText(p['full_name']),
+    }..removeWhere((n) => n.isEmpty || looksLikeRecordNo(n));
+    if (names.length == 1) return names.first;
+    if (names.length > 1) return null;
+  }
+  return null;
+}
+
+/// [users] with their real names (see [personName]), sorted, without repeats or people whose name is not known.
+List<Map<String, dynamic>> namedUsers(List<Map<String, dynamic>> users, List<Map<String, dynamic>> people) {
+  final byName = <String, Map<String, dynamic>>{};
+  for (final u in users) {
+    final name = personName(asText(u['full_name']), people);
+    if (name != null) byName.putIfAbsent(name.toLowerCase(), () => {...u, 'full_name': name});
+  }
+  final keys = byName.keys.toList()..sort();
+  return [for (final k in keys) byName[k]!];
+}
+
 /// Opens a full-height searchable list and returns the chosen record, or null.
 Future<Map<String, dynamic>?> showSearchPicker(
   BuildContext context, {
