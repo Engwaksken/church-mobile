@@ -548,12 +548,28 @@ void main() {
       {'full_name': 'Ann One', 'pledge_no': '7'},
       {'full_name': 'Ben Two', 'pledge_no': '7'},
     ];
-    expect(personName('12', people), 'John Twelve');
-    expect(personName('P-012', const [{'full_name': 'Jo', 'pledge_no': 'P-12'}]), 'Jo');
-    expect(personName('MEM-0043', people), 'John Twelve');
-    expect(personName('7', people), isNull); // two people share the number
-    expect(personName('999', people), isNull);
-    expect(personName('Peter Treasurer', people), 'Peter Treasurer');
+    expect(PeopleNames(people).nameOf('12'), 'John Twelve');
+    expect(PeopleNames(const [{'full_name': 'Jo', 'pledge_no': 'P-12'}]).nameOf('P-012'), 'Jo');
+    expect(PeopleNames(people).nameOf('MEM-0043'), 'John Twelve');
+    expect(PeopleNames(people).nameOf('7'), isNull); // two people share the number
+    expect(PeopleNames(people).nameOf('999'), isNull);
+    expect(PeopleNames(people).nameOf('- No 489'), isNull);
+    expect(PeopleNames(people).nameOf('-No 488'), isNull);
+    expect(PeopleNames(people).nameOf('Peter Treasurer'), 'Peter Treasurer');
+  });
+
+  test('naming the users of a large church is quick', () {
+    final people = [
+      for (var i = 1; i <= 5000; i++) {'full_name': 'Person N$i x', 'pledge_no': '$i', 'member_no': 'MEM-${'$i'.padLeft(4, '0')}'},
+    ];
+    final users = [
+      for (var i = 1; i <= 5000; i++) {'id': i, 'full_name': '$i'},
+    ];
+    final watch = Stopwatch()..start();
+    expect(PeopleNames(people).namedUsers(users), hasLength(5000));
+    printOnFailure('${watch.elapsedMilliseconds} ms');
+    // Comparing every user with every person took minutes and froze the offertory form.
+    expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
   });
 
   testWidgets('records an offertory with counters picked from the users list', (tester) async {

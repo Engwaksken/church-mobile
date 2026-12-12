@@ -198,7 +198,7 @@ class _CollectionFormState extends State<CollectionForm> {
   Map<String, dynamic>? _member;
   late Map<String, dynamic>? _pledge = widget.pledge;
   String? _projectId;
-  late String? _countedBy = personName(asText(widget.options['me']), _people);
+  late String? _countedBy = _names.nameOf(asText(widget.options['me']));
   String? _witnessedBy;
   bool _saving = false;
 
@@ -207,8 +207,8 @@ class _CollectionFormState extends State<CollectionForm> {
   List<Map<String, dynamic>> get _projects => _list('projects');
   List<Map<String, dynamic>> get _pledges => _list('pledges');
   /// Records that give the real name behind a pledge or member number.
-  List<Map<String, dynamic>> get _people => [..._members, ..._pledges];
-  late final List<Map<String, dynamic>> _users = namedUsers(_list('users'), _people);
+  late final PeopleNames _names = PeopleNames([..._members, ..._pledges]);
+  late final List<Map<String, dynamic>> _users = _names.namedUsers(_list('users'));
   List<String> get _services {
     final s = List<String>.from(widget.options['services'] as List? ?? []);
     return s.isEmpty ? const ['Sunday Service', 'Wednesday Bible Study', 'Friday Prayer', 'Special Service', 'Revival', 'Other'] : s;
