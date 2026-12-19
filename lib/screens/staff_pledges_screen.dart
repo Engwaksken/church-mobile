@@ -260,7 +260,7 @@ class _PledgeListState extends State<_PledgeList> with AutomaticKeepAliveClientM
         _page = (data['page'] as num?)?.toInt() ?? _page + 1;
         _pages = (data['pages'] as num?)?.toInt() ?? 1;
         _total = (data['total'] as num?)?.toInt() ?? _items.length;
-        _stats = Map<String, dynamic>.from(data['stats'] as Map? ?? {});
+        _stats = asMap(data['stats']);
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -651,7 +651,7 @@ class _PledgeDetailScreenState extends State<PledgeDetailScreen> {
           key: _view,
           load: () => api.get('pledge_detail', {'id': '${widget.pledgeId}'}),
           builder: (context, data) {
-            final p = Map<String, dynamic>.from(data['item'] as Map? ?? {});
+            final p = asMap(data['item']);
             final payments = List<Map<String, dynamic>>.from(data['payments'] as List? ?? []);
             final pledged = asDouble(p['amount_pledged']);
             final paid = asDouble(p['amount_paid']);

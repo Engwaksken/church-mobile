@@ -52,7 +52,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         'email': _email.text.trim(),
         'service_attended': _service.text.trim(),
       });
-      session.updateMember(Map<String, dynamic>.from(data['member'] as Map? ?? {}));
+      session.updateMember(asMap(data['member']));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(asText(data['message'], 'Profile updated.'))));
       Navigator.pop(context, true);

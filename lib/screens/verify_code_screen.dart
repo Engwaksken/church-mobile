@@ -7,7 +7,7 @@ import '../core/session.dart';
 import '../widgets/ui.dart';
 import 'login_screen.dart' show FormAlert;
 
-/// Second step of a staff sign-in: the 6-digit code emailed to the user, as on the website.
+/// Second step of a sign-in for leaders, staff and members with another role: the 6-digit code emailed to the user, as on the website.
 class VerifyCodeScreen extends StatefulWidget {
   const VerifyCodeScreen({super.key, required this.pending});
 
@@ -106,7 +106,7 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
           TextButton(onPressed: _busy ? null : _resend, child: const Text('Send a new code')),
           const SizedBox(height: 8),
           Text(
-            'Staff and leader accounts confirm each new sign-in with a code, just like on the church website.',
+            'Leaders, staff and members with another role confirm each new sign-in with a code, just like on the church website.',
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
           ),

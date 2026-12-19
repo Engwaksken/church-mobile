@@ -29,6 +29,11 @@ const validToken = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const staffToken = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
 const challenge = 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd';
 const member = {'id': 1, 'member_no': 'RCOU-2026-0001', 'pledge_no': 'P-001', 'full_name': 'Mary Member'};
+/// A member who also holds a website role (a zone leader), so signs in with a code but keeps member features.
+const leaderToken = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+const leaderChallenge = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
+const leader = {'id': 2, 'member_no': 'RCOU-2026-0002', 'pledge_no': 'P-002', 'full_name': 'Lydia Leader'};
+const leaderAccount = {'user_id': 6, 'username': 'lydia', 'full_name': 'Lydia Leader', 'role': 'Zone Leader', 'is_member': true, 'is_staff': true, 'capabilities': ['member']};
 const memberAccount = {'user_id': 5, 'username': 'mary', 'full_name': 'Mary Member', 'role': 'member', 'is_member': true, 'is_staff': false, 'capabilities': ['member']};
 const staffProfile = {'id': 0, 'member_no': null, 'full_name': 'Peter Treasurer', 'email': 'peter@example.test', 'assigned_role': 'Treasurer', 'photo_url': null};
 const staffAccount = {
@@ -65,8 +70,9 @@ const pledgeB = {
   'amount_pledged': 100000.0, 'amount_paid': 0.0, 'balance': 100000.0, 'zone_name': '', 'service_attended': '',
 };
 
-/// Fake API: member Mary signs in with RCOU-2026-0001 or P-001 and [memberPassword] (reset code 123456);
-/// staff "treasurer" / Staff@123 gets an emailed code 654321.
+/// Fake API: member Mary signs in with RCOU-2026-0001 (not her pledge number) and [memberPassword]
+/// (reset code 123456); staff "treasurer" / Staff@123 gets an emailed code 654321; member Lydia, a zone
+/// leader, signs in with RCOU-2026-0002 / Leader@123 and an emailed code 246810.
 http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   final action = request.url.queryParameters['action'];
   http.Response json(int status, Map<String, dynamic> body) =>
@@ -74,8 +80,11 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
 
   if (action == 'login') {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
-    final okId = ['RCOU-2026-0001', 'P-001', 'mary'].contains(body['identifier']);
+    final okId = ['RCOU-2026-0001', 'mary'].contains(body['identifier']);
     if (okId && body['password'] == memberPassword) return json(200, {'success': true, 'token': validToken, 'member': member, 'account': memberAccount});
+    if (body['identifier'] == 'RCOU-2026-0002' && body['password'] == 'Leader@123') {
+      return json(200, {'success': true, 'requires_code': true, 'challenge': leaderChallenge, 'masked_email': 'ly***@example.test', 'message': 'We emailed a 6-digit sign-in code to ly***@example.test.'});
+    }
     if (body['identifier'] == 'treasurer' && body['password'] == 'Staff@123') {
       return json(200, {'success': true, 'requires_code': true, 'challenge': challenge, 'masked_email': 'pe***@example.test', 'message': 'We emailed a 6-digit sign-in code to pe***@example.test.'});
     }
@@ -83,6 +92,9 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   }
   if (action == 'verify_login_code') {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
+    if (body['challenge'] == leaderChallenge && body['code'] == '246810') {
+      return json(200, {'success': true, 'token': leaderToken, 'member': leader, 'account': leaderAccount});
+    }
     if (body['challenge'] != challenge) return json(410, {'success': false, 'message': 'This sign-in has expired. Please sign in again.'});
     if (body['code'] != '654321') return json(422, {'success': false, 'message': 'Incorrect code. 4 attempt(s) remaining.'});
     return json(200, {'success': true, 'token': staffToken, 'member': staffProfile, 'account': staffAccount});
@@ -98,11 +110,12 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   }
   final auth = request.headers['Authorization'];
   final staff = auth == 'Bearer $staffToken';
-  if (expireToken || (auth != 'Bearer $validToken' && !staff)) {
+  final isLeader = auth == 'Bearer $leaderToken';
+  if (expireToken || (auth != 'Bearer $validToken' && !staff && !isLeader)) {
     return json(401, {'success': false, 'message': 'Your session has expired. Please sign in again.'});
   }
-  final profile = staff ? staffProfile : member;
-  final account = staff ? staffAccount : memberAccount;
+  final profile = staff ? staffProfile : (isLeader ? leader : member);
+  final account = staff ? staffAccount : (isLeader ? leaderAccount : memberAccount);
   return switch (action) {
     'me' => json(200, {'success': true, 'member': profile, 'account': account, 'church': {'name': 'St Paul Kyebando'}}),
     'dashboard' => json(200, {
@@ -118,7 +131,8 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
                 'pledges': {'total_pledged': 600000.0, 'total_paid': 200000.0, 'balance': 400000.0, 'open': 2, 'paid_this_month': 75000.0},
                 'offertory': {'last_date': '2026-11-08', 'last_service': 'Sunday Service', 'last_total': 450000.0, 'this_month': 450000.0},
               }
-            : <String, dynamic>{},
+            // The real server is PHP, which sends an empty array as [] rather than {}.
+            : <Object>[],
         'announcements': [
           {'id': 1, 'title': 'Harvest Sunday', 'message': 'Bring your harvest gifts', 'priority': 'Important'},
         ],
@@ -230,7 +244,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   };
 }
 
-const signInLabel = 'Member no, pledge no, username or email';
+const signInLabel = 'Member no, username or email';
 
 Session makeSession({String? savedToken, bool expireToken = false}) {
   final api = ApiClient(
@@ -268,7 +282,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.tap(find.byKey(const Key('signIn')));
     await tester.pump();
-    expect(find.text('Enter your membership number, pledge number, username or email.'), findsOneWidget);
+    expect(find.text('Enter your membership number, username or email.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
   });
 
@@ -288,12 +302,42 @@ void main() {
     expect(find.text('Harvest Sunday'), findsOneWidget);
   });
 
-  testWidgets('signs in with a pledge number', (tester) async {
+  testWidgets('a pledge number does not sign in', (tester) async {
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
     await signIn(tester, '  P-001 ', 'Member@123');
-    expect(find.text('Welcome back, Mary'), findsOneWidget);
+    expect(session.status, SessionStatus.signedOut);
+    expect(find.text('The sign-in details or password are incorrect.'), findsOneWidget);
+  });
+
+  testWidgets('a plain member signs in with a membership number and no code', (tester) async {
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'RCOU-2026-0001', 'Member@123');
+    expect(find.byKey(const Key('loginCode')), findsNothing);
+    expect(session.status, SessionStatus.signedIn);
+  });
+
+  testWidgets('a member with another role confirms with the emailed code and keeps member features', (tester) async {
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'RCOU-2026-0002', 'Leader@123');
+
+    expect(session.status, SessionStatus.signedOut);
+    expect(find.text('We emailed a 6-digit sign-in code to ly***@example.test.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('loginCode')), '246810');
+    await tester.tap(find.byKey(const Key('verifyCode')));
+    await tester.pumpAndSettle();
+
+    expect(session.status, SessionStatus.signedIn);
+    expect((session.store as MemoryTokenStore).token, leaderToken);
+    expect(find.text('Welcome back, Lydia'), findsOneWidget);
+    expect(find.text('Zone Leader'), findsOneWidget);
+    expect(find.text('My pledges'), findsOneWidget);
+    expect(find.byKey(const Key('nav-giving')), findsOneWidget);
   });
 
   testWidgets('shows the server message for a wrong password', (tester) async {
@@ -416,11 +460,11 @@ void main() {
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
-    await tester.enterText(find.byKey(const Key('identifier')), 'P-001');
+    await tester.enterText(find.byKey(const Key('identifier')), 'RCOU-2026-0001');
     await tester.tap(find.byKey(const Key('forgotPassword')));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(TextFormField, 'P-001'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'RCOU-2026-0001'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sendCode')));
     await tester.pumpAndSettle();
     expect(find.text('A 6-digit code has been sent.'), findsOneWidget);

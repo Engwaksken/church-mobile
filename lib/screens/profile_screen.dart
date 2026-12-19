@@ -44,7 +44,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<Map<String, dynamic>> _load() async {
     final session = context.watch<Session>();
     final data = await session.api.get('me');
-    session.updateMember(Map<String, dynamic>.from(data['member'] as Map? ?? {}));
+    session.updateMember(asMap(data['member']));
     session.updateAccount(data['account']);
     return data;
   }
@@ -77,7 +77,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (file == null) return;
       setState(() => _uploading = true);
       final data = await session.api.upload('update_photo', 'photo', await file.readAsBytes(), file.name);
-      session.updateMember(Map<String, dynamic>.from(data['member'] as Map? ?? {}));
+      session.updateMember(asMap(data['member']));
       messenger.showSnackBar(SnackBar(content: Text(asText(data['message'], 'Photo updated.'))));
       _view.currentState?.reload();
     } on ApiException catch (e) {
@@ -99,7 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         key: _view,
         load: _load,
         builder: (context, data) {
-          final m = Map<String, dynamic>.from(data['member'] as Map? ?? {});
+          final m = asMap(data['member']);
           final account = context.watch<Session>().account;
           final isMember = account.isMember;
           final name = asText(m['full_name'], account.fullName.isEmpty ? 'Member' : account.fullName);

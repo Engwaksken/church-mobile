@@ -38,10 +38,10 @@ class DashboardScreen extends StatelessWidget {
         },
         builder: (context, data) {
           final account = context.watch<Session>().account;
-          final member = Map<String, dynamic>.from(data['member'] as Map? ?? {});
+          final member = asMap(data['member']);
           final verses = List<Map<String, dynamic>>.from(data['verses'] as List? ?? []);
-          final pledges = Map<String, dynamic>.from(data['pledges'] as Map? ?? {});
-          final work = Map<String, dynamic>.from(data['work'] as Map? ?? {});
+          final pledges = asMap(data['pledges']);
+          final work = asMap(data['work']);
           final announcements = List<Map<String, dynamic>>.from(data['announcements'] as List? ?? []);
           final programs = List<Map<String, dynamic>>.from(data['programs'] as List? ?? []);
           return ListView(
@@ -137,8 +137,8 @@ class _WorkSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pledges = Map<String, dynamic>.from(work['pledges'] as Map? ?? {});
-    final offertory = Map<String, dynamic>.from(work['offertory'] as Map? ?? {});
+    final pledges = asMap(work['pledges']);
+    final offertory = asMap(work['offertory']);
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     void openWork() => Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkScreen(embedded: false)));
     final actions = <(IconData, String, VoidCallback)>[

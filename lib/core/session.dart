@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_client.dart';
+import 'format.dart';
 
 /// Where the sign-in token is kept between app launches.
 abstract class TokenStore {
@@ -99,7 +100,7 @@ class Session extends ChangeNotifier {
   Future<void> loadBranding() async {
     try {
       final data = await api.get('branding');
-      final church = Map<String, dynamic>.from(data['church'] as Map? ?? {});
+      final church = asMap(data['church']);
       churchName = (church['name'] as String?)?.trim() ?? '';
       siteSubtitle = (church['subtitle'] as String?)?.trim() ?? '';
       logoUrl = (church['logo_url'] as String?)?.trim() ?? '';
@@ -142,8 +143,8 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// Signs in with a membership or pledge number, username or email. Returns a [PendingSignIn]
-  /// when the server asks for the emailed code (staff accounts), otherwise null once signed in.
+  /// Signs in with a membership number, username or email. Returns a [PendingSignIn] when the server
+  /// asks for the emailed code (any account with a role besides member), otherwise null once signed in.
   Future<PendingSignIn?> signIn(String identifier, String password) async {
     final data = await api.post('login', {
       'identifier': identifier.trim(),
@@ -189,8 +190,8 @@ class Session extends ChangeNotifier {
   }
 
   void _apply(Map<String, dynamic> data) {
-    member = Map<String, dynamic>.from(data['member'] as Map? ?? {});
-    account = Account(Map<String, dynamic>.from(data['account'] as Map? ?? {}));
+    member = asMap(data['member']);
+    account = Account(asMap(data['account']));
     final church = data['church'];
     if (church is Map) {
       final name = '${church['name'] ?? ''}'.trim();
