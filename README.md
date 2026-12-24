@@ -19,6 +19,8 @@ Admins see everything.
 - **Home:** the Word for Today (verse, reflection and prayer) and the latest service summary come first,
   with the member's reading week ("Amen, I have read it"), then "My work" for staff (quick actions; money totals for top leaders only), announcements, programs and the member's
   pledge summary.
+- **Prayer time:** a popup at the member's own prayer times and days (Profile > Notification settings), and a phone
+  notification when the app is closed. An answer on the website counts here too.
 - **Word:** Word for Today with earlier verses, Prayers, Service Summaries, Order of Service (with links to songs) and songs.
 - **Pledges** (members): their own pledges with payment history, and their project and event contributions. Tithe,
   thanksgiving, offertory and Good Samaritan giving is deliberately not shown to members.
@@ -49,8 +51,9 @@ The app talks to the API in the church website repository (`api/member/`), by de
    password resets and offertory `recorded_by`), `database/member_content.sql` (verses, songs, Order of Service and
    tips), `database/member_notifications.sql` (notifications) and `database/word_and_finance_access.sql` (verse
    reflections and prayers, and who may see church finances) and
-   `database/member_word_reads.sql` (the reading week).
-3. For notifications, run `cron/member_notifications.php` every 10-15 minutes.
+   `database/member_word_reads.sql` (the reading week) and `database/prayer_reminders.sql` (prayer times).
+3. For notifications, run `cron/member_notifications.php` every 10-15 minutes (every 5 minutes for prayer times that arrive
+   promptly).
 
 Sending codes uses the website's SMTP settings and the active `sms_settings` row.
 

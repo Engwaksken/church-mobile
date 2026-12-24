@@ -58,6 +58,10 @@ final pledgeQueries = <Map<String, String>>[];
 /// Whether the fake server treats staff as top leaders, who see money totals.
 var seesFinances = true;
 
+/// What the fake server says about the prayer time popup, and the answers it was sent.
+Map<String, dynamic>? prayerReminder;
+final prayerAnswers = <String>[];
+
 /// Whether the fake member has read their notifications.
 var notificationsRead = false;
 
@@ -152,6 +156,13 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         'items': [{'reference': 'Psalm 2:1', 'verse_text': 'Second verse', 'translation': 'KJV', 'reflection': '', 'prayer_point': ''}],
       }),
     'prayers' => json(200, {'success': true, 'now': 'morning', 'items': prayers}),
+    'prayer_reminder' => () {
+        if (request.method == 'POST') {
+          prayerAnswers.add((jsonDecode(request.body) as Map<String, dynamic>)['answer'] as String);
+          if (prayerReminder != null) prayerReminder = {...prayerReminder!, 'due': false, 'next_in': 600};
+        }
+        return json(200, {'success': true, 'reminder': prayerReminder});
+      }(),
     'amen' => json(200, {'success': true, 'amen': {'count': 5, 'mine': true}}),
     'mark_word_read' => json(200, {'success': true, 'reading': wordReading(true)}),
     'service_summaries' => json(200, {'success': true, 'items': [serviceSummary]}),
@@ -159,6 +170,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
     'notification_settings' => json(200, {
         'success': true,
         'categories': [
+          {'key': 'prayer', 'label': 'Prayer time', 'description': 'A reminder on your phone', 'channels': ['push'], 'push': true, 'email': false, 'sms': false},
           {'key': 'announcements', 'label': 'Announcements', 'description': 'New church announcements', 'push': true, 'email': true, 'sms': false},
           {'key': 'payments', 'label': 'Payments received', 'description': 'Pledge payments and project contributions', 'push': true, 'email': true, 'sms': false},
         ],
@@ -167,6 +179,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
           'email': {'available': false, 'note': 'Add an email address to your profile to get emails.'},
           'sms': {'available': true, 'note': '0772 123456'},
         },
+        'prayer': {'popup': true, 'times': ['06:30', '20:00'], 'days': [0, 1, 2, 3, 4, 5, 6]},
       }),
     'update_notification_settings' => () {
         savedNotificationSettings.add(jsonDecode(request.body) as Map<String, dynamic>);
@@ -597,6 +610,7 @@ void main() {
   });
 
   testWidgets('chooses notification channels from the profile', (tester) async {
+    useTallScreen(tester);
     savedNotificationSettings.clear();
     final session = makeSession(savedToken: validToken);
     await session.restore();
@@ -611,6 +625,8 @@ void main() {
 
     expect(find.text('Notification settings'), findsOneWidget);
     expect(find.text('Add an email address to your profile to get emails.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('announcements-sms')));
+    await tester.pumpAndSettle();
     // Email is on but cannot reach the member, so it can still be turned off; SMS is available.
     await tester.tap(find.byKey(const Key('announcements-sms')));
     await tester.pumpAndSettle();
@@ -881,6 +897,106 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Amen'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('prayNow')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  Future<void> openSignedIn(WidgetTester tester, {String token = validToken}) async {
+    useTallScreen(tester);
+    prayerAnswers.clear();
+    addTearDown(() => prayerReminder = null);
+    final session = makeSession(savedToken: token);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+  }
+
+  Map<String, dynamic> reminder({required bool due, int nextIn = 3600}) => {'due': due, 'next_in': nextIn, 'prayer': prayers.first};
+
+  testWidgets('the prayer popup opens the prayer', (tester) async {
+    prayerReminder = reminder(due: true);
+    await openSignedIn(tester);
+    expect(find.byKey(const Key('prayerReminder')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reminderPray')));
+    await tester.pumpAndSettle();
+    expect(prayerAnswers, ['done']);
+    expect(find.text('Psalm 5:3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the prayer popup can be snoozed and comes back', (tester) async {
+    prayerReminder = reminder(due: true);
+    await openSignedIn(tester);
+    await tester.tap(find.byKey(const Key('reminderSnooze')));
+    await tester.pumpAndSettle();
+    expect(prayerAnswers, ['snooze']);
+    expect(find.byKey(const Key('prayerReminder')), findsNothing);
+    prayerReminder = reminder(due: true);
+    await tester.pump(const Duration(seconds: 595));
+    expect(find.byKey(const Key('prayerReminder')), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('prayerReminder')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reminderLater')));
+    await tester.pumpAndSettle();
+    expect(prayerAnswers, ['snooze', 'done']);
+  });
+
+  testWidgets('no prayer popup when it is not time, is switched off, or for staff', (tester) async {
+    prayerReminder = reminder(due: false);
+    await openSignedIn(tester);
+    expect(find.byKey(const Key('prayerReminder')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    prayerReminder = null;
+    await openSignedIn(tester);
+    expect(find.byKey(const Key('prayerReminder')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    prayerReminder = reminder(due: true);
+    await openSignedIn(tester, token: staffToken);
+    expect(find.byKey(const Key('prayerReminder')), findsNothing);
+  });
+
+  testWidgets('tapping a prayer notification opens the prayer, even with the popup off', (tester) async {
+    prayerReminder = null;
+    await openSignedIn(tester);
+    prayerTime.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('Psalm 5:3'), findsOneWidget);
+    expect(prayerTime.value, isFalse);
+  });
+
+  testWidgets('a prayer notification while the app is open shows a message when the popup is off', (tester) async {
+    prayerReminder = null;
+    await openSignedIn(tester);
+    Push.onPrayerForeground!('Begin the day with God');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('It is time to pray'), findsOneWidget);
+    await tester.tap(find.text('Pray now').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Psalm 5:3'), findsOneWidget);
+  });
+
+  testWidgets('chooses prayer times, days and the popup', (tester) async {
+    await openSignedIn(tester);
+    savedNotificationSettings.clear();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('openNotificationSettings')));
+    await tester.tap(find.byKey(const Key('openNotificationSettings')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('prayer-push')), findsOneWidget);
+    expect(find.byKey(const Key('prayer-email')), findsNothing);
+    await tester.tap(find.byKey(const Key('day-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byKey(const Key('time-20:00')), matching: find.byTooltip('Remove this time')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('addPrayerTime')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('prayerPopup')));
+    await tester.pumpAndSettle();
+    expect(savedNotificationSettings.last['prayer'], {'popup': false, 'times': ['06:30', '12:00'], 'days': [0, 2, 3, 4, 5, 6]});
+    expect(find.byKey(const Key('time-12:00')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/format.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../widgets/prayer_reminder.dart';
 import 'church_screen.dart';
 import 'dashboard_screen.dart';
 import 'edit_profile_screen.dart';
@@ -103,7 +104,7 @@ class _HomeShellState extends State<HomeShell> {
     // Permissions can change while signed in; fall back to Home if the current tab went away.
     if (!sections.contains(_current)) _current = Section.home;
     final index = sections.indexOf(_current);
-    return Scaffold(
+    return PrayerReminder(child: Scaffold(
       key: _scaffold,
       drawer: _Menu(open: _open, run: _run, current: _current),
       body: IndexedStack(
@@ -124,7 +125,7 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
