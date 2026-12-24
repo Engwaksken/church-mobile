@@ -18,14 +18,14 @@ import 'worship_screen.dart';
 /// Main areas of the app. Which ones appear depends on the signed-in account.
 enum Section { home, giving, work, worship, church, profile }
 
-/// Bottom navigation for an account (at most five): members get Giving, staff get Work.
-/// A member who also has staff work swaps Worship (still in the menu) for Work.
+/// Bottom navigation for an account (at most five). The Word comes right after Home for everyone; then members
+/// get their pledges and staff get Work. A member who also has staff work finds their pledges in the menu.
 List<Section> sectionsFor(Account account) {
   final member = account.isMember;
   final work = account.hasWork;
-  if (member && work) return const [Section.home, Section.giving, Section.work, Section.church, Section.profile];
-  if (member) return const [Section.home, Section.giving, Section.worship, Section.church, Section.profile];
-  return const [Section.home, Section.work, Section.worship, Section.church, Section.profile];
+  if (member && work) return const [Section.home, Section.worship, Section.work, Section.church, Section.profile];
+  if (member) return const [Section.home, Section.worship, Section.giving, Section.church, Section.profile];
+  return const [Section.home, Section.worship, Section.work, Section.church, Section.profile];
 }
 
 /// Main app with bottom navigation and a side menu. Tabs are created on first visit and then kept alive.
@@ -50,9 +50,9 @@ class _HomeShellState extends State<HomeShell> {
 
   static const _labels = <Section, (String, IconData, IconData)>{
     Section.home: ('Home', Icons.home_outlined, Icons.home),
-    Section.giving: ('Giving', Icons.volunteer_activism_outlined, Icons.volunteer_activism),
+    Section.giving: ('Pledges', Icons.handshake_outlined, Icons.handshake),
     Section.work: ('Work', Icons.work_outline, Icons.work),
-    Section.worship: ('Worship', Icons.menu_book_outlined, Icons.menu_book),
+    Section.worship: ('Word', Icons.menu_book_outlined, Icons.menu_book),
     Section.church: ('Church', Icons.campaign_outlined, Icons.campaign),
     Section.profile: ('Profile', Icons.person_outline, Icons.person),
   };
@@ -75,7 +75,8 @@ class _HomeShellState extends State<HomeShell> {
   void _open(Section section, [int? tab]) {
     _scaffold.currentState?.closeDrawer();
     final sections = sectionsFor(context.read<Session>().account);
-    if (tab != null && (_initialTabs[section] ?? 0) != tab) {
+    // Rebuilt every time, since the user may have swiped to another tab since it was opened.
+    if (tab != null) {
       _initialTabs[section] = tab;
       _versions[section] = (_versions[section] ?? 0) + 1;
     }
@@ -218,8 +219,10 @@ class _Menu extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           item(Icons.home_outlined, 'Home', Section.home),
+          heading('Word of God'),
+          for (final (i, t) in WorshipScreen.tabs.indexed) item(t.icon, t.label, Section.worship, i),
           if (account.isMember) ...[
-            heading('My giving'),
+            heading('My pledges & support'),
             for (final (i, t) in GivingScreen.tabs.indexed) item(t.icon, t.label, Section.giving, i),
           ],
           if (account.hasWork) ...[
@@ -227,9 +230,6 @@ class _Menu extends StatelessWidget {
             item(Icons.work_outline, 'All tasks', Section.work),
             if (account.canManagePledges) action(Icons.handshake_outlined, 'Manage pledges', () => const StaffPledgesScreen(), key: const Key('menuPledges')),
           ],
-          heading('Worship'),
-          item(Icons.list_alt_outlined, 'Order of Service', Section.worship, 0),
-          item(Icons.library_music_outlined, 'Church Songs', Section.worship, 1),
           heading('Church'),
           item(Icons.campaign_outlined, 'Announcements', Section.church, 0),
           item(Icons.event_outlined, 'Programs', Section.church, 1),

@@ -7,26 +7,41 @@ import '../core/theme.dart';
 import '../widgets/remote_view.dart';
 import '../widgets/ui.dart';
 import 'home_shell.dart';
+import 'word_views.dart';
 
-/// Order of Service and Church Songs.
+/// The Word for today, service summaries, Order of Service and Church Songs.
 class WorshipScreen extends StatelessWidget {
   const WorshipScreen({super.key, this.initialTab = 0});
 
   /// Tab to show first.
   final int initialTab;
 
+  /// Tabs in order; the indexes below are used to open one.
+  static const tabs = [
+    (label: 'Word for Today', icon: Icons.auto_stories_outlined),
+    (label: 'Service Summaries', icon: Icons.menu_book_outlined),
+    (label: 'Order of Service', icon: Icons.list_alt_outlined),
+    (label: 'Church Songs', icon: Icons.library_music_outlined),
+  ];
+  static const wordTab = 0;
+  static const summariesTab = 1;
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
-      initialIndex: initialTab.clamp(0, 2 - 1),
+      length: tabs.length,
+      initialIndex: initialTab.clamp(0, tabs.length - 1),
       child: Scaffold(
         appBar: AppBar(
           leading: const MenuButton(),
-          title: const Text('Worship'),
-          bottom: const TabBar(tabs: [Tab(text: 'Order of Service'), Tab(text: 'Church Songs')]),
+          title: const Text('Word of God'),
+          bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [for (final t in tabs) Tab(text: t.label)],
+          ),
         ),
-        body: const TabBarView(children: [OrderOfServiceView(), HymnsView()]),
+        body: const TabBarView(children: [DailyWordView(), ServiceSummariesView(), OrderOfServiceView(), HymnsView()]),
       ),
     );
   }

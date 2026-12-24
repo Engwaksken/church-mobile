@@ -11,6 +11,7 @@ import 'notification_settings_screen.dart';
 
 /// Icon for each notification category (same keys as the server's categories).
 IconData notificationIcon(String category) => switch (category) {
+      'word' => Icons.auto_stories_outlined,
       'announcements' => Icons.campaign_outlined,
       'events' => Icons.celebration_outlined,
       'programs' => Icons.event_outlined,

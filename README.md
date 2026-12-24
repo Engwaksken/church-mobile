@@ -3,7 +3,7 @@
 Flutter app for everyone at the church: members, leaders and staff.
 
 ## Signing in
-- **Members** sign in with their **membership number, pledge number, username or email** and the same password they
+- **Members** sign in with their **membership number, username or email** and the same password they
   use on the church website.
 - **Staff and leaders without a member record** sign in with their website **username or email** and password, then enter
   a **6-digit code emailed to them** (the same check as the website).
@@ -16,25 +16,30 @@ Flutter app for everyone at the church: members, leaders and staff.
 The app shows what each account is allowed to do, using the permissions set on the website (Users > Permissions).
 Admins see everything.
 
-- **Home:** welcome, daily Bible verse, announcements and programs; members see their pledge summary, staff see
-  "My work" (pledges paid this month, outstanding balance, offertory this month) with quick actions.
-- **Giving** (members): their own pledges with payment history, tithe, thanksgiving and contributions.
+- **Home:** the Word for Today (verse, reflection and prayer) and the latest service summary come first, then
+  "My work" for staff (quick actions; money totals for top leaders only), announcements, programs and the member's
+  pledge summary.
+- **Word:** Word for Today with earlier verses, Service Summaries, Order of Service (with links to songs) and songs.
+- **Pledges** (members): their own pledges with payment history, and their project and event contributions. Tithe,
+  thanksgiving, offertory and Good Samaritan giving is deliberately not shown to members.
 - **Work** (anyone with a staff permission):
   - **Pledges** (`pledges.view`): all pledges with totals that follow the filters (pledged, paid, balance, paid this
     month, this year, open/overdue); search by name, member number or **exact pledge number** (12 finds P-012, not
     P-120); filter by status, type, year, **church zone**, **service** and overdue; pledge details with payments;
-    **Paid this month** by month, zone and service; **record a new pledge** (Annual Pledge for this year is
+    **Payments** by month, zone and service; **record a new pledge** (Annual Pledge for this year is
     preselected; the pledge number comes from the member record).
   - **Collections:** offertory (`offertory.view`, with **Counted by / Witnessed by picked from the website users**
     and the signed-in user saved as `recorded_by`), tithe, thanksgiving, pledge payments, contributions and Good
     Samaritan, each with its website permission. Member, pledge and user lists are searchable.
-- **Worship:** Order of Service (with links to songs) and church songs.
+Only top leaders (`finance.view_all`) see pledge money totals and earlier months; other staff see the latest
+Sunday's payments, as on the website.
+
 - **Church:** announcements, upcoming programs, Health and Education tips.
 - **Profile:** members see their details, photo, edit profile and notification settings; staff see their username,
   role and contact details. Everyone can change their password and sign out.
 
-Members get a Home, Giving, Worship, Church and Profile bar; members with staff work get Work in place of Worship
-(still in the menu); staff without a member record get Home, Work, Worship, Church and Profile.
+Members get a Home, Word, Pledges, Church and Profile bar; members with staff work get Work in place of Pledges
+(still in the menu); staff without a member record get Home, Word, Work, Church and Profile.
 
 ## Server
 The app talks to the API in the church website repository (`api/member/`), by default
@@ -42,7 +47,8 @@ The app talks to the API in the church website repository (`api/member/`), by de
 1. Deploy the website code that contains `api/member/`.
 2. Run on the database: `database/member_mobile_api.sql`, `database/mobile_app_staff.sql` (staff sign-in codes,
    password resets and offertory `recorded_by`), `database/member_content.sql` (verses, songs, Order of Service and
-   tips) and `database/member_notifications.sql` (notifications).
+   tips), `database/member_notifications.sql` (notifications) and `database/word_and_finance_access.sql` (verse
+   reflections and prayers, and who may see church finances).
 3. For notifications, run `cron/member_notifications.php` every 10-15 minutes.
 
 Sending codes uses the website's SMTP settings and the active `sms_settings` row.

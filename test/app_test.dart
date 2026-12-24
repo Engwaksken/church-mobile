@@ -55,6 +55,9 @@ final recordedCollections = <Map<String, dynamic>>[];
 final savedPledges = <Map<String, dynamic>>[];
 final pledgeQueries = <Map<String, String>>[];
 
+/// Whether the fake server treats staff as top leaders, who see money totals.
+var seesFinances = true;
+
 /// Whether the fake member has read their notifications.
 var notificationsRead = false;
 
@@ -123,10 +126,12 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         'member': profile,
         'account': account,
         'verses': [
-          {'reference': 'Psalm 118:24', 'verse_text': 'This is the day which the LORD hath made.', 'translation': 'KJV', 'display_date': null},
+          {'reference': 'Psalm 118:24', 'verse_text': 'This is the day which the LORD hath made.', 'translation': 'KJV', 'display_date': null, 'reflection': 'Rejoice today.', 'prayer_point': 'Lord, thank You for today.'},
+          {'reference': 'Psalm 2:1', 'verse_text': 'Second verse', 'translation': 'KJV', 'display_date': null},
         ],
+        'service_summary': serviceSummary,
         'pledges': staff ? {'total_pledged': 0.0, 'total_paid': 0.0, 'balance': 0.0, 'open': 0} : {'total_pledged': 300000.0, 'total_paid': 100000.0, 'balance': 200000.0, 'open': 1},
-        'work': staff
+        'work': staff && seesFinances
             ? {
                 'pledges': {'total_pledged': 600000.0, 'total_paid': 200000.0, 'balance': 400000.0, 'open': 2, 'paid_this_month': 75000.0},
                 'offertory': {'last_date': '2026-11-08', 'last_service': 'Sunday Service', 'last_total': 450000.0, 'this_month': 450000.0},
@@ -138,12 +143,18 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         ],
         'programs': <Object>[],
       }),
+    'daily_word' => json(200, {
+        'success': true,
+        'today': {'reference': 'Psalm 118:24', 'verse_text': 'This is the day which the LORD hath made.', 'translation': 'KJV', 'reflection': 'Rejoice today.', 'prayer_point': ''},
+        'items': [{'reference': 'Psalm 2:1', 'verse_text': 'Second verse', 'translation': 'KJV', 'reflection': '', 'prayer_point': ''}],
+      }),
+    'service_summaries' => json(200, {'success': true, 'items': [serviceSummary]}),
     'logout' => json(200, {'success': true}),
     'notification_settings' => json(200, {
         'success': true,
         'categories': [
           {'key': 'announcements', 'label': 'Announcements', 'description': 'New church announcements', 'push': true, 'email': true, 'sms': false},
-          {'key': 'payments', 'label': 'Payments received', 'description': 'Tithe and pledge payments', 'push': true, 'email': true, 'sms': false},
+          {'key': 'payments', 'label': 'Payments received', 'description': 'Pledge payments and project contributions', 'push': true, 'email': true, 'sms': false},
         ],
         'channels': {
           'push': {'available': true, 'note': null},
@@ -159,7 +170,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         'success': true,
         'unread': notificationsRead ? 0 : 1,
         'items': [
-          {'id': 1, 'category': 'payments', 'title': 'Tithe received', 'body': 'We received your tithe of UGX 50,000.', 'created_at': '2026-10-31 09:00:00', 'read_at': notificationsRead ? '2026-10-31 10:00:00' : null},
+          {'id': 1, 'category': 'payments', 'title': 'Pledge payment received', 'body': 'We received UGX 50,000 for your pledge.', 'created_at': '2026-10-31 09:00:00', 'read_at': notificationsRead ? '2026-10-31 10:00:00' : null},
         ],
       }),
     'mark_notifications_read' => () {
@@ -213,24 +224,33 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
           'total': items.length,
           'page': 1,
           'pages': 1,
-          'stats': {'total': 600000.0, 'paid': 200000.0, 'balance': 400000.0, 'paid_this_month': 75000.0, 'this_year': 500000.0, 'open': 2, 'overdue': 0},
+          'stats': {
+            if (seesFinances) ...{'total': 600000.0, 'paid': 200000.0, 'balance': 400000.0, 'paid_this_month': 75000.0, 'this_year': 500000.0},
+            'open': 2,
+            'overdue': 0,
+          },
         });
       }(),
     'save_pledge' => () {
         savedPledges.add(jsonDecode(request.body) as Map<String, dynamic>);
         return json(200, {'success': true, 'message': 'Pledge recorded successfully.', 'id': 99, 'pledge_no': 'P-001'});
       }(),
-    'pledge_payments' => json(200, {'success': true, 'items': <Object>[], 'total': 0.0, 'month': '2026-11'}),
-    'giving' => request.url.queryParameters['type'] == 'good_samaritan'
-        ? json(200, {
+    'pledge_payments' => json(200, {'success': true, 'items': <Object>[], 'total': 0.0, 'month': '2026-11', 'sunday': seesFinances ? null : '2026-12-20'}),
+    'giving' => switch (request.url.queryParameters['type']) {
+        'contributions' => json(200, {
             'success': true,
-            'type': 'good_samaritan',
-            'total': 15000.0,
             'items': [
-              {'id': 1, 'date': '2026-10-18', 'amount': 15000.0, 'reference': 'GS-2026-0001', 'description': 'Help for the Okello family', 'payment_method': 'Cash'},
+              {'date': '2026-10-18', 'amount': 15000.0, 'reference': 'C-1', 'description': 'Roof Project', 'payment_method': 'Cash'},
             ],
-          })
-        : json(200, {'success': true, 'type': request.url.queryParameters['type'], 'total': 0.0, 'items': <Object>[]}),
+          }),
+        'events' => json(200, {
+            'success': true,
+            'items': [
+              {'date': '2026-10-18', 'amount': 20000.0, 'reference': null, 'description': 'Family Convention', 'payment_method': null, 'kind': 'Pledge', 'amount_pledged': 50000.0},
+            ],
+          }),
+        _ => json(403, {'success': false, 'message': 'Not shown to members.'}),
+      },
     'update_profile' => () {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         updatedProfiles.add(body);
@@ -243,6 +263,11 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
     _ => json(404, {'success': false, 'message': 'Unknown action.'}),
   };
 }
+
+const serviceSummary = {
+  'id': 1, 'title': 'Third Sunday', 'service_date': '2026-12-20', 'preacher': 'Rev Test', 'theme': 'Walking by faith',
+  'readings': 'Hebrews 11', 'lessons': 'Faith trusts God.', 'recommendations': 'Read Hebrews 11 together.', 'recording_url': '',
+};
 
 const signInLabel = 'Member no, username or email';
 
@@ -296,10 +321,10 @@ void main() {
     expect((session.store as MemoryTokenStore).token, validToken);
     expect(find.text('Welcome back, Mary'), findsOneWidget);
     expect(find.text('This is the day which the LORD hath made.'), findsOneWidget);
-    expect(find.text('UGX 200,000'), findsOneWidget);
     expect(find.text('My work'), findsNothing);
     await tester.scrollUntilVisible(find.text('Harvest Sunday'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Harvest Sunday'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('UGX 200,000'), 200, scrollable: find.byType(Scrollable).first);
   });
 
   testWidgets('a pledge number does not sign in', (tester) async {
@@ -336,8 +361,8 @@ void main() {
     expect((session.store as MemoryTokenStore).token, leaderToken);
     expect(find.text('Welcome back, Lydia'), findsOneWidget);
     expect(find.text('Zone Leader'), findsOneWidget);
-    expect(find.text('My pledges'), findsOneWidget);
     expect(find.byKey(const Key('nav-giving')), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('My pledges'), 200, scrollable: find.byType(Scrollable).first);
   });
 
   testWidgets('shows the server message for a wrong password', (tester) async {
@@ -397,7 +422,36 @@ void main() {
     expect((session.store as MemoryTokenStore).token, isNull);
   });
 
-  testWidgets('basket collections are not listed as Giving tabs', (tester) async {
+  testWidgets('the home page puts the Word and the service summary before pledges', (tester) async {
+    final session = makeSession(savedToken: validToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    expect(find.text('THE WORD FOR TODAY'), findsOneWidget);
+    expect(find.text('Rejoice today.'), findsOneWidget);
+    expect(find.text('Lord, thank You for today.'), findsOneWidget);
+    expect(find.text('Second verse'), findsNothing);
+    expect(find.text('My pledges'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Faith trusts God.'), 150, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Walking by faith'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('My pledges'), 200, scrollable: find.byType(Scrollable).first);
+  });
+
+  testWidgets('the Word tab shows verses and service summaries', (tester) async {
+    final session = makeSession(savedToken: validToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-worship')));
+    await tester.pumpAndSettle();
+    expect(find.text('Word of God'), findsOneWidget);
+    expect(find.text('Second verse'), findsOneWidget);
+    await tester.tap(find.text('Service Summaries'));
+    await tester.pumpAndSettle();
+    expect(find.text('Read Hebrews 11 together.'), findsOneWidget);
+  });
+
+  testWidgets('members see pledges, projects and events, never tithe or collections', (tester) async {
     final session = makeSession(savedToken: validToken);
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
@@ -405,13 +459,19 @@ void main() {
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     expect(find.text('Member No. RCOU-2026-0001'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Contributions'), 100, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)));
-    await tester.tap(find.text('Contributions'));
+    for (final hidden in ['Tithe', 'Thanksgiving', 'Offertory', 'Good Samaritan']) {
+      expect(find.text(hidden), findsNothing);
+    }
+    await tester.scrollUntilVisible(find.text('Projects'), 100, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)));
+    await tester.tap(find.text('Projects'));
     await tester.pumpAndSettle();
-    expect(find.text('Offertory'), findsNothing);
-    expect(find.text('Good Samaritan'), findsNothing);
-    expect(find.text('My Giving'), findsOneWidget);
-    expect(find.text('Contributions'), findsOneWidget);
+    expect(find.text('My Pledges & Support'), findsOneWidget);
+    expect(find.text('Roof Project'), findsOneWidget);
+    expect(find.byType(Tab), findsNWidgets(3));
+    await tester.tap(find.widgetWithText(Tab, 'Events'));
+    await tester.pumpAndSettle();
+    expect(find.text('Family Convention'), findsOneWidget);
+    expect(find.textContaining('Pledged UGX 50,000'), findsOneWidget);
   });
 
   testWidgets('a member without staff permissions gets no Work tab or work menu', (tester) async {
@@ -533,7 +593,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('notificationBell')));
     await tester.pumpAndSettle();
-    expect(find.text('Tithe received'), findsOneWidget);
+    expect(find.text('Pledge payment received'), findsOneWidget);
     expect(notificationsRead, isTrue);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -542,7 +602,31 @@ void main() {
 
   /* ------------------------------------------------------------------ staff */
 
+  testWidgets('staff who are not top leaders see no totals and only the latest Sunday', (tester) async {
+    useTallScreen(tester);
+    seesFinances = false;
+    addTearDown(() => seesFinances = true);
+    final session = makeSession(savedToken: staffToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    expect(find.text('Offertory this month'), findsNothing);
+    expect(find.text('Outstanding balance'), findsNothing);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menuPledges')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open · overdue'), findsOneWidget);
+    expect(find.text('Pledged'), findsNothing);
+    expect(find.text('This year'), findsNothing);
+    await tester.tap(find.widgetWithText(Tab, 'Payments'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sunday, 20 December 2026'), findsOneWidget);
+    expect(find.byTooltip('Previous month'), findsNothing);
+  });
+
   testWidgets('staff sign in with a username and the emailed code, and get a Work tab', (tester) async {
+    useTallScreen(tester);
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));

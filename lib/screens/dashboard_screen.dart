@@ -9,10 +9,12 @@ import '../widgets/ui.dart';
 import 'home_shell.dart';
 import 'notifications_screen.dart';
 import 'staff_pledges_screen.dart';
+import 'word_views.dart';
 import 'work_screen.dart';
+import 'worship_screen.dart';
 
-/// Home: welcome, daily Bible verse, the member's pledge summary or the staff member's work,
-/// latest announcements and upcoming programs.
+/// Home: welcome, the Word for today and the latest service summary first, then the staff member's work,
+/// announcements, upcoming programs and last the member's pledges.
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key, required this.onOpen});
 
@@ -40,6 +42,7 @@ class DashboardScreen extends StatelessWidget {
           final account = context.watch<Session>().account;
           final member = asMap(data['member']);
           final verses = List<Map<String, dynamic>>.from(data['verses'] as List? ?? []);
+          final summary = asMap(data['service_summary']);
           final pledges = asMap(data['pledges']);
           final work = asMap(data['work']);
           final announcements = List<Map<String, dynamic>>.from(data['announcements'] as List? ?? []);
@@ -48,17 +51,16 @@ class DashboardScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               _Welcome(member: member, account: account),
+              const SizedBox(height: 10),
+              // The server puts the Word for today first.
+              if (verses.isNotEmpty) TodayWordCard(verse: verses.first, onMore: () => onOpen(Section.worship, WorshipScreen.wordTab)),
+              if (summary.isNotEmpty) ...[
+                SectionTitle('Service summary', trailing: TextButton(onPressed: () => onOpen(Section.worship, WorshipScreen.summariesTab), child: const Text('All'))),
+                ServiceSummaryCard(summary: summary, initiallyExpanded: !account.hasWork),
+              ],
               if (account.hasWork) ...[
                 SectionTitle('My work', trailing: TextButton(onPressed: () => onOpen(Section.work), child: const Text('All tasks'))),
                 _WorkSummary(work: work, account: account),
-              ],
-              if (verses.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                for (final (i, v) in verses.indexed) _VerseCard(verse: v, featured: i == 0),
-              ],
-              if (account.isMember) ...[
-                SectionTitle('My pledges', trailing: TextButton(onPressed: () => onOpen(Section.giving, 0), child: const Text('View'))),
-                _PledgeSummary(pledges: pledges),
               ],
               SectionTitle('Announcements', trailing: TextButton(onPressed: () => onOpen(Section.church, 0), child: const Text('All'))),
               if (announcements.isEmpty) const EmptyNote(icon: Icons.notifications_none, text: 'No announcements right now.'),
@@ -66,6 +68,10 @@ class DashboardScreen extends StatelessWidget {
               const SectionTitle('Upcoming programs'),
               if (programs.isEmpty) const EmptyNote(icon: Icons.event_busy, text: 'No upcoming programs.'),
               for (final p in programs) _ProgramCard(program: p),
+              if (account.isMember) ...[
+                SectionTitle('My pledges', trailing: TextButton(onPressed: () => onOpen(Section.giving, 0), child: const Text('View'))),
+                _PledgeSummary(pledges: pledges),
+              ],
             ],
           );
         },
@@ -189,61 +195,6 @@ class _WorkSummary extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [for (final a in actions) ActionChip(avatar: Icon(a.$1, size: 18), label: Text(a.$2), onPressed: a.$3)],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _VerseCard extends StatelessWidget {
-  const _VerseCard({required this.verse, required this.featured});
-
-  final Map<String, dynamic> verse;
-  final bool featured;
-
-  @override
-  Widget build(BuildContext context) {
-    final isToday = asText(verse['display_date']) == DateTime.now().toIso8601String().substring(0, 10);
-    return Card(
-      color: featured ? const Color(0xFFFFFBF1) : null,
-      shape: featured
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              side: BorderSide(color: AppColors.gold.withValues(alpha: .45)),
-            )
-          : null,
-      child: Padding(
-        padding: EdgeInsets.all(featured ? 20 : 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (featured)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    const Icon(Icons.auto_stories_outlined, color: AppColors.gold, size: 22),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isToday ? 'VERSE OF THE DAY' : 'BIBLE VERSE',
-                        style: const TextStyle(color: AppColors.goldText, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 1),
-                      ),
-                    ),
-                    Icon(Icons.format_quote_rounded, color: AppColors.gold.withValues(alpha: .6), size: 30),
-                  ],
-                ),
-              ),
-            Text(
-              asText(verse['verse_text']),
-              style: TextStyle(fontFamily: 'serif', fontSize: featured ? 18.5 : 16, fontStyle: FontStyle.italic, height: 1.55, color: const Color(0xFF2A2233)),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              '— ${asText(verse['reference'])} (${asText(verse['translation'])})',
-              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.purple, fontSize: 14.5),
             ),
           ],
         ),

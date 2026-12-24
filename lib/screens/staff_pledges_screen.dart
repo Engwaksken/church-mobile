@@ -88,7 +88,7 @@ class _StaffPledgesScreenState extends State<StaffPledgesScreen> {
           bottom: const TabBar(
             tabs: [
               Tab(text: 'All pledges'),
-              Tab(text: 'Paid this month'),
+              Tab(text: 'Payments'),
             ],
           ),
         ),
@@ -379,12 +379,15 @@ class _StatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The server sends money totals to top leaders only; other staff get the counts.
     final tiles = [
-      ('Pledged', ugx(stats['total']), Icons.handshake_outlined),
-      ('Paid', ugx(stats['paid']), Icons.check_circle_outline),
-      ('Balance', ugx(stats['balance']), Icons.account_balance_wallet_outlined),
-      ('Paid this month', ugx(stats['paid_this_month']), Icons.calendar_month_outlined),
-      ('This year', ugx(stats['this_year']), Icons.event_note_outlined),
+      if (stats['total'] != null) ...[
+        ('Pledged', ugx(stats['total']), Icons.handshake_outlined),
+        ('Paid', ugx(stats['paid']), Icons.check_circle_outline),
+        ('Balance', ugx(stats['balance']), Icons.account_balance_wallet_outlined),
+        ('Paid this month', ugx(stats['paid_this_month']), Icons.calendar_month_outlined),
+        ('This year', ugx(stats['this_year']), Icons.event_note_outlined),
+      ],
       ('Open · overdue', '${asText(stats['open'], '0')} · ${asText(stats['overdue'], '0')}', Icons.pending_actions_outlined),
     ];
     return LayoutBuilder(
@@ -514,6 +517,9 @@ class _PaidThisMonthState extends State<_PaidThisMonth> with AutomaticKeepAliveC
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   final _view = GlobalKey<RemoteViewState>();
 
+  /// The only day this account may see, or null for top leaders, who can go through the months.
+  String? _sunday;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -535,11 +541,11 @@ class _PaidThisMonthState extends State<_PaidThisMonth> with AutomaticKeepAliveC
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
           child: Row(
             children: [
-              IconButton(icon: const Icon(Icons.chevron_left), tooltip: 'Previous month', onPressed: () => _shift(-1)),
+              if (_sunday == null) IconButton(icon: const Icon(Icons.chevron_left), tooltip: 'Previous month', onPressed: () => _shift(-1)),
               Expanded(
-                child: Text(formatDate('$_monthKey-01', 'MMMM y'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+                child: Text(_sunday == null ? formatDate('$_monthKey-01', 'MMMM y') : formatDate(_sunday, 'EEEE, d MMMM y'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
               ),
-              IconButton(icon: const Icon(Icons.chevron_right), tooltip: 'Next month', onPressed: isCurrent ? null : () => _shift(1)),
+              if (_sunday == null) IconButton(icon: const Icon(Icons.chevron_right), tooltip: 'Next month', onPressed: isCurrent ? null : () => _shift(1)),
             ],
           ),
         ),
@@ -548,9 +554,12 @@ class _PaidThisMonthState extends State<_PaidThisMonth> with AutomaticKeepAliveC
         Expanded(
           child: RemoteView(
             key: _view,
-            load: () {
+            load: () async {
               final q = widget.filters.query();
-              return widget.api.get('pledge_payments', {'month': _monthKey, if (q['zone_id'] != null) 'zone_id': q['zone_id']!, if (q['service'] != null) 'service': q['service']!});
+              final data = await widget.api.get('pledge_payments', {'month': _monthKey, if (q['zone_id'] != null) 'zone_id': q['zone_id']!, if (q['service'] != null) 'service': q['service']!});
+              final sunday = asText(data['sunday']);
+              if (mounted) setState(() => _sunday = sunday.isEmpty ? null : sunday);
+              return data;
             },
             builder: (context, data) {
               final items = List<Map<String, dynamic>>.from(data['items'] as List? ?? []);
@@ -579,7 +588,7 @@ class _PaidThisMonthState extends State<_PaidThisMonth> with AutomaticKeepAliveC
                     ),
                   ),
                   const SizedBox(height: 6),
-                  if (items.isEmpty) const EmptyNote(icon: Icons.event_busy, text: 'No pledge payments in this month.'),
+                  if (items.isEmpty) EmptyNote(icon: Icons.event_busy, text: _sunday == null ? 'No pledge payments in this month.' : 'No pledge payments on this Sunday.'),
                   for (final pay in items)
                     Card(
                       child: ListTile(
