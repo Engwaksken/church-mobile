@@ -58,6 +58,10 @@ final pledgeQueries = <Map<String, String>>[];
 /// Whether the fake server treats staff as top leaders, who see money totals.
 var seesFinances = true;
 
+/// Whether the saved sign-in still has the starting password, and the passwords sent to change_password.
+var mustChange = false;
+final changedPasswords = <Map<String, dynamic>>[];
+
 /// What the fake server says about the prayer time popup, and the answers it was sent.
 Map<String, dynamic>? prayerReminder;
 final prayerAnswers = <String>[];
@@ -77,7 +81,7 @@ const pledgeB = {
   'amount_pledged': 100000.0, 'amount_paid': 0.0, 'balance': 100000.0, 'zone_name': '', 'service_attended': '',
 };
 
-/// Fake API: member Mary signs in with RCOU-2026-0001 (not her pledge number) and [memberPassword]
+/// Fake API: member Mary signs in with RCOU-2026-0001 or her pledge number P-001 and [memberPassword]
 /// (reset code 123456); staff "treasurer" / Staff@123 gets an emailed code 654321; member Lydia, a zone
 /// leader, signs in with RCOU-2026-0002 / Leader@123 and an emailed code 246810.
 http.Response fakeApi(http.Request request, {bool expireToken = false}) {
@@ -87,7 +91,10 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
 
   if (action == 'login') {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
-    final okId = ['RCOU-2026-0001', 'mary'].contains(body['identifier']);
+    if (body['identifier'] == 'P-777' && body['password'] == '12345678') {
+      return json(200, {'success': true, 'token': validToken, 'member': member, 'account': {...memberAccount, 'must_change_password': true}});
+    }
+    final okId = ['RCOU-2026-0001', 'P-001', 'mary'].contains(body['identifier']);
     if (okId && body['password'] == memberPassword) return json(200, {'success': true, 'token': validToken, 'member': member, 'account': memberAccount});
     if (body['identifier'] == 'RCOU-2026-0002' && body['password'] == 'Leader@123') {
       return json(200, {'success': true, 'requires_code': true, 'challenge': leaderChallenge, 'masked_email': 'ly***@example.test', 'message': 'We emailed a 6-digit sign-in code to ly***@example.test.'});
@@ -124,7 +131,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   final profile = staff ? staffProfile : (isLeader ? leader : member);
   final account = staff ? staffAccount : (isLeader ? leaderAccount : memberAccount);
   return switch (action) {
-    'me' => json(200, {'success': true, 'member': profile, 'account': account, 'church': {'name': 'St Paul Kyebando'}}),
+    'me' => json(200, {'success': true, 'member': profile, 'account': {...account, 'must_change_password': mustChange}, 'church': {'name': 'St Paul Kyebando'}}),
     'dashboard' => json(200, {
         'success': true,
         'member': profile,
@@ -156,6 +163,10 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         'items': [{'reference': 'Psalm 2:1', 'verse_text': 'Second verse', 'translation': 'KJV', 'reflection': '', 'prayer_point': ''}],
       }),
     'prayers' => json(200, {'success': true, 'now': 'morning', 'items': prayers}),
+    'change_password' => () {
+        changedPasswords.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return json(200, {'success': true, 'message': 'Your password was changed.'});
+      }(),
     'prayer_reminder' => () {
         if (request.method == 'POST') {
           prayerAnswers.add((jsonDecode(request.body) as Map<String, dynamic>)['answer'] as String);
@@ -302,7 +313,7 @@ Map<String, dynamic> wordReading(bool readToday) => {
       ],
     };
 
-const signInLabel = 'Member no, username or email';
+const signInLabel = 'Member no or pledge no';
 
 Session makeSession({String? savedToken, bool expireToken = false}) {
   final api = ApiClient(
@@ -340,7 +351,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.tap(find.byKey(const Key('signIn')));
     await tester.pump();
-    expect(find.text('Enter your membership number, username or email.'), findsOneWidget);
+    expect(find.text('Enter your member number, pledge number, username or email.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
   });
 
@@ -360,13 +371,49 @@ void main() {
     await tester.scrollUntilVisible(find.text('UGX 200,000'), 200, scrollable: find.byType(Scrollable).first);
   });
 
-  testWidgets('a pledge number does not sign in', (tester) async {
+  testWidgets('a pledge number signs in', (tester) async {
     final session = makeSession();
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
     await signIn(tester, '  P-001 ', 'Member@123');
+    expect(session.status, SessionStatus.signedIn);
+  });
+
+  testWidgets('the starting password opens only the create password page', (tester) async {
+    changedPasswords.clear();
+    var pushStarts = 0;
+    final session = makeSession()..onSignedIn = () => pushStarts++;
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'P-777', '12345678');
+    expect(find.text('Create your password'), findsOneWidget);
+    expect(find.byKey(const Key('nav-home')), findsNothing);
+    expect(pushStarts, 0);
+
+    Future<void> save(String a, String b) async {
+      await tester.enterText(find.byKey(const Key('createPassword')), a);
+      await tester.enterText(find.byKey(const Key('createPasswordAgain')), b);
+      await tester.ensureVisible(find.byKey(const Key('savePassword')));
+      await tester.tap(find.byKey(const Key('savePassword')));
+      await tester.pumpAndSettle();
+    }
+
+    await save('12345678', '12345678');
+    await save('Mary@2026', 'Mary@2027');
+    expect(changedPasswords, isEmpty);
+    await save('Mary@2026', 'Mary@2026');
+    expect(changedPasswords.single, {'current_password': '12345678', 'new_password': 'Mary@2026', 'confirm_password': 'Mary@2026'});
+    expect(find.byKey(const Key('nav-home')), findsOneWidget);
+    expect(pushStarts, 1);
+  });
+
+  testWidgets('closing the app before creating a password goes back to sign-in', (tester) async {
+    mustChange = true;
+    addTearDown(() => mustChange = false);
+    final session = makeSession(savedToken: validToken);
+    await session.restore();
     expect(session.status, SessionStatus.signedOut);
-    expect(find.text('The sign-in details or password are incorrect.'), findsOneWidget);
+    expect((session.store as MemoryTokenStore).token, isNull);
   });
 
   testWidgets('a plain member signs in with a membership number and no code', (tester) async {

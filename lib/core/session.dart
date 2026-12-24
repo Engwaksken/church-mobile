@@ -49,6 +49,9 @@ class Account {
   String get fullName => '${data['full_name'] ?? ''}'.trim();
   String get username => '${data['username'] ?? ''}'.trim();
 
+  /// True after signing in with the starting password, until the member creates their own.
+  bool get mustChangePassword => data['must_change_password'] == true;
+
   bool can(String capability) => capabilities.contains(capability);
 
   /// True when any staff tool is assigned (collections or pledge management).
@@ -83,6 +86,9 @@ class Session extends ChangeNotifier {
   String churchName = '';
   String siteSubtitle = '';
   String logoUrl = '';
+
+  /// The starting password just typed, needed to replace it. Kept in memory only.
+  String? _startingPassword;
 
   /// Shown on the sign-in screen after the server ends the session.
   String? notice;
@@ -127,6 +133,11 @@ class Session extends ChangeNotifier {
     api.token = saved;
     try {
       _apply(await api.get('me'));
+      if (account.mustChangePassword) {
+        // The app was closed before a password was created: start again from the sign-in screen.
+        await _forget();
+        return;
+      }
       _set(SessionStatus.signedIn);
       onSignedIn?.call();
     } on ApiException catch (e) {
@@ -143,7 +154,7 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// Signs in with a membership number, username or email. Returns a [PendingSignIn] when the server
+  /// Signs in with a member number, pledge number, username or email. Returns a [PendingSignIn] when the server
   /// asks for the emailed code (any account with a role besides member), otherwise null once signed in.
   Future<PendingSignIn?> signIn(String identifier, String password) async {
     final data = await api.post('login', {
@@ -158,6 +169,7 @@ class Session extends ChangeNotifier {
         message: '${data['message'] ?? 'We emailed you a sign-in code.'}',
       );
     }
+    _startingPassword = password;
     await _signedIn(data);
     return null;
   }
@@ -185,7 +197,16 @@ class Session extends ChangeNotifier {
     }
     _apply(data);
     notice = null;
+    if (!account.mustChangePassword) _startingPassword = null;
     _set(SessionStatus.signedIn);
+    if (!account.mustChangePassword) onSignedIn?.call();
+  }
+
+  /// Replaces the starting password with the member's own, which opens the rest of the app.
+  Future<void> createPassword(String password, String confirm) async {
+    await api.post('change_password', {'current_password': _startingPassword ?? '', 'new_password': password, 'confirm_password': confirm});
+    _startingPassword = null;
+    updateAccount({...account.data, 'must_change_password': false});
     onSignedIn?.call();
   }
 
@@ -230,6 +251,7 @@ class Session extends ChangeNotifier {
 
   Future<void> _forget() async {
     api.token = null;
+    _startingPassword = null;
     member = const {};
     account = const Account({});
     await _clearStore();

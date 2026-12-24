@@ -6,6 +6,7 @@ import 'core/config.dart';
 import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'screens/create_password_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/notifications_screen.dart';
@@ -61,7 +62,8 @@ class _Root extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = context.watch<Session>().status;
+    final session = context.watch<Session>();
+    final status = session.status;
     return switch (status) {
       SessionStatus.loading => Scaffold(
           body: Center(
@@ -76,7 +78,7 @@ class _Root extends StatelessWidget {
           ),
         ),
       SessionStatus.signedOut => const LoginScreen(),
-      SessionStatus.signedIn => const HomeShell(),
+      SessionStatus.signedIn => session.account.mustChangePassword ? const CreatePasswordScreen() : const HomeShell(),
     };
   }
 }

@@ -8,8 +8,7 @@ import '../widgets/ui.dart';
 import 'forgot_password_screen.dart';
 import 'verify_code_screen.dart';
 
-/// Sign in with a membership number, or the website username or email, and the website password.
-/// Pledge numbers do not sign in.
+/// Sign in with a member number or pledge number, or the website username or email, and the website password.
 /// Accounts without a member record then enter a code emailed to them.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -80,11 +79,11 @@ class _LoginScreenState extends State<LoginScreen> {
               autocorrect: false,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                labelText: 'Member no, username or email',
-                hintText: 'e.g. P-001 or your website username',
+                labelText: 'Member no or pledge no',
+                hintText: 'Or your website username or email',
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your membership number, username or email.' : null,
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your member number, pledge number, username or email.' : null,
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -126,7 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              'Use the same password as the church website. Leaders and staff also get a sign-in code by email.',
+              'First time? Use the starting password from the church office, then create your own. After that, use the same password as the church website. Leaders and staff also get a sign-in code by email.',
               textAlign: TextAlign.center,
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
             ),

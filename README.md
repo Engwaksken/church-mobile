@@ -3,8 +3,9 @@
 Flutter app for everyone at the church: members, leaders and staff.
 
 ## Signing in
-- **Members** sign in with their **membership number, username or email** and the same password they
+- **Members** sign in with their **member number, pledge number, username or email** and the same password they
   use on the church website.
+  The first time, they use the starting password and must create their own before anything else opens.
 - **Staff and leaders without a member record** sign in with their website **username or email** and password, then enter
   a **6-digit code emailed to them** (the same check as the website).
 - Sign-in is locked for 15 minutes after 5 failed attempts for the same details (or 20 from one IP address).
