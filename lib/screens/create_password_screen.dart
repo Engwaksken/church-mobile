@@ -18,6 +18,7 @@ class CreatePasswordScreen extends StatefulWidget {
 
 class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _phone = TextEditingController();
   final _new = TextEditingController();
   final _confirm = TextEditingController();
   bool _busy = false;
@@ -26,6 +27,7 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
 
   @override
   void dispose() {
+    _phone.dispose();
     _new.dispose();
     _confirm.dispose();
     super.dispose();
@@ -38,7 +40,7 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
       _error = null;
     });
     try {
-      await context.read<Session>().createPassword(_new.text, _confirm.text);
+      await context.read<Session>().createPassword(_new.text, _confirm.text, phone: _phone.text);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -62,6 +64,22 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
                 style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4)),
             const SizedBox(height: 20),
             if (_error != null) FormAlert(text: _error!, color: scheme.errorContainer, icon: Icons.error_outline),
+            if (session.confirmPhone) ...[
+              TextFormField(
+                key: const Key('confirmPhone'),
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Your phone number',
+                  helperText: 'The number the church has for you. This keeps your account safe.',
+                  helperMaxLines: 2,
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+                validator: (v) => (v ?? '').replaceAll(RegExp(r'\D'), '').length < 9 ? 'Enter your full phone number.' : null,
+              ),
+              const SizedBox(height: 16),
+            ],
             TextFormField(
               key: const Key('createPassword'),
               controller: _new,

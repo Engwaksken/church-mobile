@@ -86,7 +86,7 @@ class _NotificationCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final unread = item['read_at'] == null;
     return Card(
-      color: unread ? AppColors.goldSoft.withValues(alpha: .55) : null,
+      color: unread ? Color.alphaBlend(AppColors.goldSoft.withValues(alpha: .55), Colors.white) : null,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(

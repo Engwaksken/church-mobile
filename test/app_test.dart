@@ -92,7 +92,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
   if (action == 'login') {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     if (body['identifier'] == 'P-777' && body['password'] == '12345678') {
-      return json(200, {'success': true, 'token': validToken, 'member': member, 'account': {...memberAccount, 'must_change_password': true}});
+      return json(200, {'success': true, 'token': validToken, 'member': member, 'confirm_phone': true, 'account': {...memberAccount, 'must_change_password': true}});
     }
     final okId = ['RCOU-2026-0001', 'P-001', 'mary'].contains(body['identifier']);
     if (okId && body['password'] == memberPassword) return json(200, {'success': true, 'token': validToken, 'member': member, 'account': memberAccount});
@@ -164,7 +164,9 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
       }),
     'prayers' => json(200, {'success': true, 'now': 'morning', 'items': prayers}),
     'change_password' => () {
-        changedPasswords.add(jsonDecode(request.body) as Map<String, dynamic>);
+        final sent = jsonDecode(request.body) as Map<String, dynamic>;
+        if (sent['phone'] == '0700000000') return json(422, {'success': false, 'message': 'This is not the phone number the church has for you.'});
+        changedPasswords.add(sent);
         return json(200, {'success': true, 'message': 'Your password was changed.'});
       }(),
     'prayer_reminder' => () {
@@ -398,11 +400,17 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await save('Mary@2026', 'Mary@2026');
+    expect(find.text('Enter your full phone number.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('confirmPhone')), '0700000000');
+    await save('Mary@2026', 'Mary@2026');
+    expect(find.text('This is not the phone number the church has for you.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('confirmPhone')), ' 0772 123456');
     await save('12345678', '12345678');
     await save('Mary@2026', 'Mary@2027');
     expect(changedPasswords, isEmpty);
     await save('Mary@2026', 'Mary@2026');
-    expect(changedPasswords.single, {'current_password': '12345678', 'new_password': 'Mary@2026', 'confirm_password': 'Mary@2026'});
+    expect(changedPasswords.single, {'current_password': '12345678', 'new_password': 'Mary@2026', 'confirm_password': 'Mary@2026', 'phone': '0772 123456'});
     expect(find.byKey(const Key('nav-home')), findsOneWidget);
     expect(pushStarts, 1);
   });

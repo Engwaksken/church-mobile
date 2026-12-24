@@ -90,6 +90,9 @@ class Session extends ChangeNotifier {
   /// The starting password just typed, needed to replace it. Kept in memory only.
   String? _startingPassword;
 
+  /// Whether the member must also confirm the phone number the church has for them.
+  bool confirmPhone = false;
+
   /// Shown on the sign-in screen after the server ends the session.
   String? notice;
 
@@ -196,6 +199,7 @@ class Session extends ChangeNotifier {
       debugPrint('Could not save the sign-in: $e');
     }
     _apply(data);
+    confirmPhone = data['confirm_phone'] == true;
     notice = null;
     if (!account.mustChangePassword) _startingPassword = null;
     _set(SessionStatus.signedIn);
@@ -203,10 +207,23 @@ class Session extends ChangeNotifier {
   }
 
   /// Replaces the starting password with the member's own, which opens the rest of the app.
-  Future<void> createPassword(String password, String confirm) async {
-    await api.post('change_password', {'current_password': _startingPassword ?? '', 'new_password': password, 'confirm_password': confirm});
+  Future<void> createPassword(String password, String confirm, {String phone = ''}) async {
+    await api.post('change_password', {
+      'current_password': _startingPassword ?? '',
+      'new_password': password,
+      'confirm_password': confirm,
+      if (confirmPhone) 'phone': phone.trim(),
+    });
     _startingPassword = null;
-    updateAccount({...account.data, 'must_change_password': false});
+    confirmPhone = false;
+    try {
+      // The server sends the full profile only now.
+      _apply(await api.get('me'));
+      notifyListeners();
+    } on ApiException catch (e) {
+      debugPrint('Could not load the profile: ${e.message}');
+      updateAccount({...account.data, 'must_change_password': false});
+    }
     onSignedIn?.call();
   }
 
