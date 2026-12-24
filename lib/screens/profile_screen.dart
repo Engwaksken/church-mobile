@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
+import '../widgets/fingerprint_tile.dart';
 import '../widgets/ui.dart';
 import 'edit_profile_screen.dart';
 import 'home_shell.dart';
@@ -19,7 +20,9 @@ Future<void> confirmSignOut(BuildContext context, Session session) async {
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Sign out?'),
-      content: const Text('You will need your sign-in details and password to sign in again.'),
+      content: Text(session.fingerprintOn
+          ? 'You can sign in again with your fingerprint. This phone will still get church notifications. To sign out fully, turn off fingerprint sign-in on your profile first.'
+          : 'You will need your sign-in details and password to sign in again.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Sign out')),
@@ -215,6 +218,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const Divider(indent: 16, endIndent: 16),
                       ],
+                      const FingerprintTile(),
                       ListTile(
                         leading: const IconBadge(Icons.lock_reset, size: 40),
                         title: const Text('Change password'),
