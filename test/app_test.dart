@@ -130,6 +130,8 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
           {'reference': 'Psalm 2:1', 'verse_text': 'Second verse', 'translation': 'KJV', 'display_date': null},
         ],
         'word_reading': staff ? null : wordReading(false),
+        'word_amen': staff ? null : {'count': 0, 'mine': false},
+        'prayer': prayers.first,
         'service_summary': serviceSummary,
         'pledges': staff ? {'total_pledged': 0.0, 'total_paid': 0.0, 'balance': 0.0, 'open': 0} : {'total_pledged': 300000.0, 'total_paid': 100000.0, 'balance': 200000.0, 'open': 1},
         'work': staff && seesFinances
@@ -149,6 +151,8 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         'today': {'reference': 'Psalm 118:24', 'verse_text': 'This is the day which the LORD hath made.', 'translation': 'KJV', 'reflection': 'Rejoice today.', 'prayer_point': ''},
         'items': [{'reference': 'Psalm 2:1', 'verse_text': 'Second verse', 'translation': 'KJV', 'reflection': '', 'prayer_point': ''}],
       }),
+    'prayers' => json(200, {'success': true, 'now': 'morning', 'items': prayers}),
+    'amen' => json(200, {'success': true, 'amen': {'count': 5, 'mine': true}}),
     'mark_word_read' => json(200, {'success': true, 'reading': wordReading(true)}),
     'service_summaries' => json(200, {'success': true, 'items': [serviceSummary]}),
     'logout' => json(200, {'success': true}),
@@ -265,6 +269,11 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
     _ => json(404, {'success': false, 'message': 'Unknown action.'}),
   };
 }
+
+const prayers = [
+  {'key': 'morning', 'category': 'Morning', 'title': 'Begin the day with God', 'text': 'Thank you for this new day.', 'reference': 'Psalm 5:3', 'amen': {'count': 4, 'mine': false}},
+  {'key': 'healing', 'category': 'Healing', 'title': 'For those who are sick', 'text': 'Lay your healing hand on them.', 'reference': 'James 5:15', 'amen': {'count': 0, 'mine': false}},
+];
 
 const serviceSummary = {
   'id': 1, 'title': 'Third Sunday', 'service_date': '2026-12-20', 'preacher': 'Rev Test', 'theme': 'Walking by faith',
@@ -455,6 +464,8 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
     expect(find.text('2 days in a row. Read today to keep going.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('markWordRead')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('markWordRead')));
     await tester.pumpAndSettle();
     expect(find.text('3 days in a row. Keep going!'), findsOneWidget);
@@ -487,6 +498,8 @@ void main() {
       expect(find.text(hidden), findsNothing);
     }
     await tester.scrollUntilVisible(find.text('Projects'), 100, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)));
+    await tester.ensureVisible(find.text('Projects'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Projects'));
     await tester.pumpAndSettle();
     expect(find.text('My Pledges & Support'), findsOneWidget);
@@ -840,5 +853,33 @@ void main() {
     expect(searchRecords(items, 'P-12', ['full_name', 'pledge_no']).map((i) => i['full_name']), ['A']);
     expect(searchRecords(items, 'p 007', ['full_name', 'pledge_no']).map((i) => i['full_name']), ['Twelve Person']);
     expect(searchRecords(items, 'twelve', ['full_name', 'pledge_no']).map((i) => i['full_name']), ['Twelve Person']);
+  });
+
+  testWidgets('prayers can be filtered, prayed and answered with Amen', (tester) async {
+    useTallScreen(tester);
+    final session = makeSession();
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await signIn(tester, 'RCOU-2026-0001', 'Member@123');
+    await tester.tap(find.byKey(const Key('story-Pray')));
+    await tester.pumpAndSettle();
+    expect(find.text('For those who are sick'), findsOneWidget);
+
+    await tester.tap(find.text('Amen  4'));
+    await tester.pumpAndSettle();
+    expect(find.text('Amen  5'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Healing'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('morning')), findsNothing);
+    expect(find.byKey(const ValueKey('healing')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('prayNow')));
+    await tester.pumpAndSettle();
+    expect(find.text('Psalm 5:3'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Amen'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('prayNow')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

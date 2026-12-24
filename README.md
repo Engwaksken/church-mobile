@@ -19,7 +19,7 @@ Admins see everything.
 - **Home:** the Word for Today (verse, reflection and prayer) and the latest service summary come first,
   with the member's reading week ("I have read it"), then "My work" for staff (quick actions; money totals for top leaders only), announcements, programs and the member's
   pledge summary.
-- **Word:** Word for Today with earlier verses, Service Summaries, Order of Service (with links to songs) and songs.
+- **Word:** Word for Today with earlier verses, Prayers, Service Summaries, Order of Service (with links to songs) and songs.
 - **Pledges** (members): their own pledges with payment history, and their project and event contributions. Tithe,
   thanksgiving, offertory and Good Samaritan giving is deliberately not shown to members.
 - **Work** (anyone with a staff permission):

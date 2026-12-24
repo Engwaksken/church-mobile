@@ -12,10 +12,11 @@ import '../widgets/ui.dart';
 /// The Word for today: verse, reflection and prayer on the brand gradient, then the member's reading week.
 /// [onMore] adds a button to more verses. [reading] is null for staff, or until the website is set up for it.
 class TodayWordCard extends StatelessWidget {
-  const TodayWordCard({super.key, required this.verse, this.reading, this.onMore});
+  const TodayWordCard({super.key, required this.verse, this.reading, this.amen, this.onMore});
 
   final Map<String, dynamic> verse;
   final Map<String, dynamic>? reading;
+  final Object? amen;
   final VoidCallback? onMore;
 
   Future<void> _copy(BuildContext context) async {
@@ -62,6 +63,7 @@ class TodayWordCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (asMap(amen).isNotEmpty) AmenButton(type: 'word', itemKey: _today(), amen: amen, style: buttonStyle),
                   OutlinedButton.icon(key: const Key('copyVerse'), style: buttonStyle, onPressed: () => _copy(context), icon: const Icon(Icons.copy, size: 18), label: const Text('Copy')),
                   if (onMore != null)
                     OutlinedButton.icon(key: const Key('moreVerses'), style: buttonStyle, onPressed: onMore, icon: const Icon(Icons.menu_book_outlined, size: 18), label: const Text('More verses')),
@@ -74,6 +76,81 @@ class TodayWordCard extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Today in Uganda, which is how the website names the Word for the day.
+String _today() => DateTime.now().toUtc().add(const Duration(hours: 3)).toIso8601String().substring(0, 10);
+
+/// Says Amen to the Word, a prayer or a service summary, or takes it back, with how many members have.
+/// Shows nothing when [amen] is empty: staff without a member record, or a website not set up for it.
+class AmenButton extends StatefulWidget {
+  const AmenButton({super.key, required this.type, required this.itemKey, required this.amen, this.style});
+
+  final String type;
+  final String itemKey;
+  final Object? amen;
+  final ButtonStyle? style;
+
+  @override
+  State<AmenButton> createState() => _AmenButtonState();
+}
+
+class _AmenButtonState extends State<AmenButton> {
+  late Map<String, dynamic> _amen = asMap(widget.amen);
+  bool _saving = false;
+
+  @override
+  void didUpdateWidget(AmenButton old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.amen, widget.amen) && !_saving) _amen = asMap(widget.amen);
+  }
+
+  Future<void> _toggle() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving = true);
+    try {
+      final data = await context.read<Session>().api.post('amen', {'type': widget.type, 'key': widget.itemKey});
+      if (mounted) setState(() => _amen = asMap(data['amen']));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_amen.isEmpty) return const SizedBox.shrink();
+    final mine = _amen['mine'] == true;
+    final count = asText(_amen['count'], '0');
+    final icon = Icon(mine ? Icons.favorite : Icons.favorite_border, size: 18, color: mine ? AppColors.gold : null);
+    final label = Text(count == '0' ? 'Amen' : 'Amen  $count');
+    final onPressed = _saving ? null : _toggle;
+    return Semantics(
+      selected: mine,
+      child: widget.style == null
+          ? TextButton.icon(onPressed: onPressed, icon: icon, label: label)
+          : OutlinedButton.icon(style: widget.style, onPressed: onPressed, icon: icon, label: label),
+    );
+  }
+}
+
+/// Copies text so it can be pasted into a message.
+class CopyButton extends StatelessWidget {
+  const CopyButton({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        icon: const Icon(Icons.copy, size: 18),
+        label: const Text('Copy'),
+        onPressed: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          await Clipboard.setData(ClipboardData(text: text));
+          messenger.showSnackBar(const SnackBar(content: Text('Copied. Paste it in a message to share it.')));
+        },
+      );
 }
 
 /// The days this week on which the member read the Word, and the button to mark today.
@@ -212,41 +289,117 @@ class _Part extends StatelessWidget {
   }
 }
 
-/// What was taught at one service: readings, lessons and how to live it.
-class ServiceSummaryCard extends StatelessWidget {
-  const ServiceSummaryCard({super.key, required this.summary, this.initiallyExpanded = false});
+/// What was taught at one service, as a post: preacher, theme, readings, lessons and how to live it.
+class ServiceSummaryCard extends StatefulWidget {
+  const ServiceSummaryCard({super.key, required this.summary});
 
   final Map<String, dynamic> summary;
-  final bool initiallyExpanded;
+
+  @override
+  State<ServiceSummaryCard> createState() => _ServiceSummaryCardState();
+}
+
+class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
+  static const _longText = 260;
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.summary;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final title = asText(summary['title']);
-    final preacher = asText(summary['preacher']);
-    final recording = asText(summary['recording_url']);
+    final title = asText(s['title']);
+    final preacher = asText(s['preacher']);
+    final by = preacher.isEmpty ? title : preacher;
+    final theme = asText(s['theme'], title);
+    final readings = asText(s['readings']);
+    final lessons = asText(s['lessons']);
+    final live = asText(s['recommendations']);
+    final recording = asText(s['recording_url']);
+    final image = asText(s['image_url']);
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
-        tilePadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        expandedAlignment: Alignment.topLeft,
-        title: Text(asText(summary['theme'], title), style: Theme.of(context).textTheme.titleMedium),
-        subtitle: Text(formatDate(summary['service_date'], 'EEEE, d MMM y'), style: TextStyle(color: muted, fontSize: 13.5)),
-        children: [
-          Text([title, if (preacher.isNotEmpty) 'Preacher: $preacher'].where((s) => s.isNotEmpty).join(' · '), style: TextStyle(color: muted)),
-          _Part('Readings', summary['readings']),
-          _Part('What we learnt', summary['lessons']),
-          _Part('Live it this week', summary['recommendations']),
-          if (recording.isNotEmpty) ...[
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: AppColors.purple,
+                  foregroundColor: Colors.white,
+                  child: const Icon(Icons.church_outlined, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(by, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
+                      Text(
+                        [if (preacher.isNotEmpty) title, formatDate(s['service_date'], 'EEE, d MMM y')].where((t) => t.isNotEmpty).join(' · '),
+                        style: TextStyle(color: muted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (image.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.network(image, width: double.infinity, height: 190, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+              ),
+            ],
             const SizedBox(height: 14),
-            const Text('Recording', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-            const SizedBox(height: 3),
-            SelectableText(recording, style: const TextStyle(color: AppColors.purple)),
+            Text(theme, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.3)),
+            if (readings.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(readings, style: const TextStyle(color: AppColors.purple, fontWeight: FontWeight.w700)),
+            ],
+            if (lessons.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(lessons, maxLines: _open ? null : 6, overflow: _open ? null : TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, height: 1.6)),
+              if (!_open && (lessons.length > _longText || '\n'.allMatches(lessons).length > 5))
+                TextButton(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+                  onPressed: () => setState(() => _open = true),
+                  child: const Text('Read more'),
+                ),
+            ],
+            if (live.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: AppColors.goldSoft, borderRadius: BorderRadius.circular(14)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Live it this week', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.goldText)),
+                    const SizedBox(height: 3),
+                    Text(live, style: const TextStyle(height: 1.55)),
+                  ],
+                ),
+              ),
+            ],
+            if (recording.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Recording', style: TextStyle(fontWeight: FontWeight.w700)),
+              SelectableText(recording, style: const TextStyle(color: AppColors.purple)),
+            ],
+            const Divider(height: 24),
+            Wrap(
+              spacing: 8,
+              children: [
+                AmenButton(type: 'summary', itemKey: asText(s['id']), amen: s['amen']),
+                CopyButton(text: [theme, if (readings.isNotEmpty) 'Readings: $readings', if (lessons.isNotEmpty) lessons, if (live.isNotEmpty) 'Live it this week: $live'].join('\n')),
+              ],
+            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -268,7 +421,7 @@ class DailyWordView extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            TodayWordCard(verse: today, reading: asMap(data['reading'])),
+            TodayWordCard(verse: today, reading: asMap(data['reading']), amen: data['amen']),
             if (items.isNotEmpty) const SectionTitle('More verses'),
             for (final v in items)
               Card(
@@ -295,7 +448,7 @@ class ServiceSummariesView extends StatelessWidget {
         if (items.isEmpty) return const MessageView(icon: Icons.menu_book_outlined, message: 'No service summaries have been published yet.');
         return ListView(
           padding: const EdgeInsets.all(16),
-          children: [for (final (i, s) in items.indexed) ServiceSummaryCard(summary: s, initiallyExpanded: i == 0)],
+          children: [for (final s in items) ServiceSummaryCard(summary: s)],
         );
       },
     );

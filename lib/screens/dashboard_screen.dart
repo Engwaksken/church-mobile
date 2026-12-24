@@ -8,6 +8,7 @@ import '../widgets/remote_view.dart';
 import '../widgets/ui.dart';
 import 'home_shell.dart';
 import 'notifications_screen.dart';
+import 'prayer_views.dart';
 import 'staff_pledges_screen.dart';
 import 'word_views.dart';
 import 'work_screen.dart';
@@ -43,24 +44,34 @@ class DashboardScreen extends StatelessWidget {
           final member = asMap(data['member']);
           final verses = List<Map<String, dynamic>>.from(data['verses'] as List? ?? []);
           final summary = asMap(data['service_summary']);
+          final prayer = asMap(data['prayer']);
           final pledges = asMap(data['pledges']);
           final work = asMap(data['work']);
           final announcements = List<Map<String, dynamic>>.from(data['announcements'] as List? ?? []);
           final programs = List<Map<String, dynamic>>.from(data['programs'] as List? ?? []);
+          final reading = asMap(data['word_reading']);
+          final summaryDate = DateTime.tryParse(asText(summary['service_date']));
+          final stories = _Stories(
+            onOpen: onOpen,
+            unreadWord: reading.isNotEmpty && reading['read_today'] != true,
+            newSummary: summaryDate != null && DateTime.now().difference(summaryDate).inDays <= 7,
+          );
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               _Welcome(member: member, account: account),
+              if (!account.hasWork) stories,
               // The server puts the Word for today first.
-              if (verses.isNotEmpty) TodayWordCard(verse: verses.first, reading: asMap(data['word_reading']), onMore: () => onOpen(Section.worship, WorshipScreen.wordTab)),
+              if (verses.isNotEmpty) TodayWordCard(verse: verses.first, reading: asMap(data['word_reading']), amen: data['word_amen'], onMore: () => onOpen(Section.worship, WorshipScreen.wordTab)),
               if (account.hasWork) ...[
                 SectionTitle('My work', trailing: TextButton(onPressed: () => onOpen(Section.work), child: const Text('All tasks'))),
                 _WorkSummary(work: work, account: account),
               ],
-              _Shortcuts(onOpen: onOpen),
+              if (account.hasWork) stories,
+              if (prayer.isNotEmpty) PrayNowCard(prayer: prayer, onMore: () => onOpen(Section.worship, WorshipScreen.prayersTab)),
               if (summary.isNotEmpty) ...[
                 SectionTitle('From our last service', trailing: TextButton(onPressed: () => onOpen(Section.worship, WorshipScreen.summariesTab), child: const Text('All'))),
-                ServiceSummaryCard(summary: summary, initiallyExpanded: !account.hasWork),
+                ServiceSummaryCard(summary: summary),
               ],
               SectionTitle('Announcements', trailing: TextButton(onPressed: () => onOpen(Section.church, 0), child: const Text('All'))),
               if (announcements.isEmpty) const EmptyNote(icon: Icons.notifications_none, text: 'No announcements right now.'),
@@ -133,47 +144,54 @@ class _Welcome extends StatelessWidget {
   }
 }
 
-/// Shortcuts to what members open most.
-class _Shortcuts extends StatelessWidget {
-  const _Shortcuts({required this.onOpen});
+/// Circles for what members open most. A gold ring means there is something new.
+class _Stories extends StatelessWidget {
+  const _Stories({required this.onOpen, required this.unreadWord, required this.newSummary});
 
   final void Function(Section section, [int? tab]) onOpen;
+  final bool unreadWord;
+  final bool newSummary;
 
   @override
   Widget build(BuildContext context) {
-    final items = <(IconData, String, Section, int)>[
-      (Icons.menu_book_outlined, 'Summaries', Section.worship, WorshipScreen.summariesTab),
-      (Icons.library_music_outlined, 'Songs', Section.worship, WorshipScreen.songsTab),
-      (Icons.event_outlined, 'Programs', Section.church, 1),
-      (Icons.health_and_safety_outlined, 'Health', Section.church, 2),
+    final items = <(IconData, String, Section, int, bool)>[
+      (Icons.auto_stories_outlined, 'Word', Section.worship, WorshipScreen.wordTab, unreadWord),
+      (Icons.volunteer_activism_outlined, 'Pray', Section.worship, WorshipScreen.prayersTab, false),
+      (Icons.church_outlined, 'Sunday', Section.worship, WorshipScreen.summariesTab, newSummary),
+      (Icons.library_music_outlined, 'Songs', Section.worship, WorshipScreen.songsTab, false),
+      (Icons.event_outlined, 'Programs', Section.church, 1, false),
+      (Icons.health_and_safety_outlined, 'Health', Section.church, 2, false),
     ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          for (final (i, item) in items.indexed) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(
-              child: Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  onTap: () => onOpen(item.$3, item.$4),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-                    child: Column(
-                      children: [
-                        IconBadge(item.$1, size: 42),
-                        const SizedBox(height: 8),
-                        Text(item.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                      ],
+          for (final (icon, label, section, tab, isNew) in items)
+            InkWell(
+              key: Key('story-$label'),
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => onOpen(section, tab),
+              child: SizedBox(
+                width: 78,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 62,
+                      height: 62,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: isNew ? AppColors.gold : AppColors.outline, width: isNew ? 3 : 1.5)),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: isNew ? AppColors.purple : Colors.white),
+                        child: Icon(icon, color: isNew ? Colors.white : AppColors.purple, size: 25),
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  ],
                 ),
               ),
             ),
-          ],
         ],
       ),
     );

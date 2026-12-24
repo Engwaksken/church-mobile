@@ -30,6 +30,7 @@ void main() {
       for (final t in ['contributions', 'events']) () => api.get('giving', {'type': t}),
       () => api.get('daily_word'),
       () => api.get('service_summaries'),
+      () => api.get('prayers'),
       () => api.get('announcements'),
       () => api.get('programs'),
       () => api.get('order_of_service'),
