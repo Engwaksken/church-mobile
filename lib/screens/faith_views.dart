@@ -284,26 +284,33 @@ class _MineCard extends StatelessWidget {
     final reply = asText(item['reply']);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        padding: const EdgeInsets.fromLTRB(16, 10, 6, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(asText(item['title']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            Row(
+              children: [
+                Expanded(child: Text(asText(item['title']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: 'Actions',
+                  onSelected: (status) => onSet(item, status),
+                  itemBuilder: (_) => [
+                    if (canAnswer && item['status'] != 'Answered') const PopupMenuItem(value: 'Answered', child: Text('God answered')),
+                    const PopupMenuItem(value: 'Withdrawn', child: Text('Withdraw')),
+                  ],
+                ),
+              ],
+            ),
             Text('${asText(item['status_text'])} · ${formatDate(item['date'], 'd MMM y')}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
             if (reply.isNotEmpty)
               Container(
                 width: double.infinity,
-                margin: const EdgeInsets.only(top: 10),
+                margin: const EdgeInsets.only(top: 10, right: 10),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(color: AppColors.goldSoft, borderRadius: BorderRadius.circular(12)),
                 child: Text('From a church leader: $reply', style: const TextStyle(height: 1.5)),
               ),
-            Wrap(
-              children: [
-                if (canAnswer && item['status'] != 'Answered') TextButton(onPressed: () => onSet(item, 'Answered'), child: const Text('God answered')),
-                TextButton(onPressed: () => onSet(item, 'Withdrawn'), child: const Text('Withdraw')),
-              ],
-            ),
           ],
         ),
       ),
