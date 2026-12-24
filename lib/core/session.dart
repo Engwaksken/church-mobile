@@ -165,6 +165,7 @@ class Session extends ChangeNotifier {
       'password': password,
       'device_name': 'Mobile app (${defaultTargetPlatform.name})',
     });
+    _startingPassword = password;
     if (data['requires_code'] == true) {
       return PendingSignIn(
         challenge: '${data['challenge']}',
@@ -172,7 +173,6 @@ class Session extends ChangeNotifier {
         message: '${data['message'] ?? 'We emailed you a sign-in code.'}',
       );
     }
-    _startingPassword = password;
     await _signedIn(data);
     return null;
   }
