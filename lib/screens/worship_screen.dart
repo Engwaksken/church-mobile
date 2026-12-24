@@ -25,6 +25,7 @@ class WorshipScreen extends StatelessWidget {
   ];
   static const wordTab = 0;
   static const summariesTab = 1;
+  static const songsTab = 3;
 
   @override
   Widget build(BuildContext context) {

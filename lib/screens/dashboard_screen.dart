@@ -51,16 +51,16 @@ class DashboardScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               _Welcome(member: member, account: account),
-              const SizedBox(height: 10),
               // The server puts the Word for today first.
-              if (verses.isNotEmpty) TodayWordCard(verse: verses.first, onMore: () => onOpen(Section.worship, WorshipScreen.wordTab)),
-              if (summary.isNotEmpty) ...[
-                SectionTitle('Service summary', trailing: TextButton(onPressed: () => onOpen(Section.worship, WorshipScreen.summariesTab), child: const Text('All'))),
-                ServiceSummaryCard(summary: summary, initiallyExpanded: !account.hasWork),
-              ],
+              if (verses.isNotEmpty) TodayWordCard(verse: verses.first, reading: asMap(data['word_reading']), onMore: () => onOpen(Section.worship, WorshipScreen.wordTab)),
               if (account.hasWork) ...[
                 SectionTitle('My work', trailing: TextButton(onPressed: () => onOpen(Section.work), child: const Text('All tasks'))),
                 _WorkSummary(work: work, account: account),
+              ],
+              _Shortcuts(onOpen: onOpen),
+              if (summary.isNotEmpty) ...[
+                SectionTitle('From our last service', trailing: TextButton(onPressed: () => onOpen(Section.worship, WorshipScreen.summariesTab), child: const Text('All'))),
+                ServiceSummaryCard(summary: summary, initiallyExpanded: !account.hasWork),
               ],
               SectionTitle('Announcements', trailing: TextButton(onPressed: () => onOpen(Section.church, 0), child: const Text('All'))),
               if (announcements.isEmpty) const EmptyNote(icon: Icons.notifications_none, text: 'No announcements right now.'),
@@ -92,42 +92,88 @@ class _Welcome extends StatelessWidget {
     final role = account.role;
     Widget tag(String text) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(20)),
-          child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          decoration: BoxDecoration(color: AppColors.field, borderRadius: BorderRadius.circular(20)),
+          child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.purple)),
         );
-    return BrandPanel(
+    final hour = DateTime.now().hour;
+    final greeting = hour < 12 ? 'Good morning' : (hour < 17 ? 'Good afternoon' : 'Good evening');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text('$greeting, $firstName', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700, height: 1.2)),
+                const SizedBox(height: 3),
                 Text(
-                  formatDate(DateTime.now().toIso8601String(), 'EEEE, d MMMM').toUpperCase(),
-                  style: TextStyle(color: Colors.white.withValues(alpha: .8), fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: .8),
+                  formatDate(DateTime.now().toIso8601String(), 'EEEE, d MMMM'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
-                const SizedBox(height: 6),
-                Text('Welcome back, $firstName', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.2)),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (account.isMember) tag('Member No: ${asText(member['member_no'], '-')}'),
-                    if (asText(member['pledge_no']).isNotEmpty) tag('Pledge No: ${member['pledge_no']}'),
-                    if (role.isNotEmpty && role.toLowerCase() != 'member') tag(role),
-                  ],
-                ),
+                if (account.isMember || role.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (account.isMember) tag('Member No: ${asText(member['member_no'], '-')}'),
+                      if (role.isNotEmpty && role.toLowerCase() != 'member') tag(role),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.all(7),
-            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: const ChurchLogo(size: 46),
-          ),
+          const ChurchLogo(size: 52),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shortcuts to what members open most.
+class _Shortcuts extends StatelessWidget {
+  const _Shortcuts({required this.onOpen});
+
+  final void Function(Section section, [int? tab]) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <(IconData, String, Section, int)>[
+      (Icons.menu_book_outlined, 'Summaries', Section.worship, WorshipScreen.summariesTab),
+      (Icons.library_music_outlined, 'Songs', Section.worship, WorshipScreen.songsTab),
+      (Icons.event_outlined, 'Programs', Section.church, 1),
+      (Icons.health_and_safety_outlined, 'Health', Section.church, 2),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          for (final (i, item) in items.indexed) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  onTap: () => onOpen(item.$3, item.$4),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+                    child: Column(
+                      children: [
+                        IconBadge(item.$1, size: 42),
+                        const SizedBox(height: 8),
+                        Text(item.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

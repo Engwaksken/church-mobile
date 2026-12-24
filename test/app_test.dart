@@ -129,6 +129,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
           {'reference': 'Psalm 118:24', 'verse_text': 'This is the day which the LORD hath made.', 'translation': 'KJV', 'display_date': null, 'reflection': 'Rejoice today.', 'prayer_point': 'Lord, thank You for today.'},
           {'reference': 'Psalm 2:1', 'verse_text': 'Second verse', 'translation': 'KJV', 'display_date': null},
         ],
+        'word_reading': staff ? null : wordReading(false),
         'service_summary': serviceSummary,
         'pledges': staff ? {'total_pledged': 0.0, 'total_paid': 0.0, 'balance': 0.0, 'open': 0} : {'total_pledged': 300000.0, 'total_paid': 100000.0, 'balance': 200000.0, 'open': 1},
         'work': staff && seesFinances
@@ -148,6 +149,7 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
         'today': {'reference': 'Psalm 118:24', 'verse_text': 'This is the day which the LORD hath made.', 'translation': 'KJV', 'reflection': 'Rejoice today.', 'prayer_point': ''},
         'items': [{'reference': 'Psalm 2:1', 'verse_text': 'Second verse', 'translation': 'KJV', 'reflection': '', 'prayer_point': ''}],
       }),
+    'mark_word_read' => json(200, {'success': true, 'reading': wordReading(true)}),
     'service_summaries' => json(200, {'success': true, 'items': [serviceSummary]}),
     'logout' => json(200, {'success': true}),
     'notification_settings' => json(200, {
@@ -269,6 +271,15 @@ const serviceSummary = {
   'readings': 'Hebrews 11', 'lessons': 'Faith trusts God.', 'recommendations': 'Read Hebrews 11 together.', 'recording_url': '',
 };
 
+Map<String, dynamic> wordReading(bool readToday) => {
+      'read_today': readToday,
+      'streak': readToday ? 3 : 2,
+      'message': readToday ? '3 days in a row. Keep going!' : '2 days in a row. Read today to keep going.',
+      'week': [
+        for (var d = 20; d <= 26; d++) {'date': '2026-12-$d', 'read': d == 22 || d == 23 || (d == 24 && readToday), 'today': d == 24},
+      ],
+    };
+
 const signInLabel = 'Member no, username or email';
 
 Session makeSession({String? savedToken, bool expireToken = false}) {
@@ -319,7 +330,7 @@ void main() {
 
     expect(session.status, SessionStatus.signedIn);
     expect((session.store as MemoryTokenStore).token, validToken);
-    expect(find.text('Welcome back, Mary'), findsOneWidget);
+    expect(find.textContaining(', Mary'), findsOneWidget);
     expect(find.text('This is the day which the LORD hath made.'), findsOneWidget);
     expect(find.text('My work'), findsNothing);
     await tester.scrollUntilVisible(find.text('Harvest Sunday'), 200, scrollable: find.byType(Scrollable).first);
@@ -359,7 +370,7 @@ void main() {
 
     expect(session.status, SessionStatus.signedIn);
     expect((session.store as MemoryTokenStore).token, leaderToken);
-    expect(find.text('Welcome back, Lydia'), findsOneWidget);
+    expect(find.textContaining(', Lydia'), findsOneWidget);
     expect(find.text('Zone Leader'), findsOneWidget);
     expect(find.byKey(const Key('nav-giving')), findsOneWidget);
     await tester.scrollUntilVisible(find.text('My pledges'), 200, scrollable: find.byType(Scrollable).first);
@@ -379,7 +390,7 @@ void main() {
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome back, Mary'), findsOneWidget);
+    expect(find.textContaining(', Mary'), findsOneWidget);
   });
 
   testWidgets('an expired saved token returns to sign-in and is forgotten', (tester) async {
@@ -427,7 +438,7 @@ void main() {
     await session.restore();
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
-    expect(find.text('THE WORD FOR TODAY'), findsOneWidget);
+    expect(find.text('The Word for Today'), findsOneWidget);
     expect(find.text('Rejoice today.'), findsOneWidget);
     expect(find.text('Lord, thank You for today.'), findsOneWidget);
     expect(find.text('Second verse'), findsNothing);
@@ -435,6 +446,19 @@ void main() {
     await tester.scrollUntilVisible(find.text('Faith trusts God.'), 150, scrollable: find.byType(Scrollable).first);
     expect(find.text('Walking by faith'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('My pledges'), 200, scrollable: find.byType(Scrollable).first);
+  });
+
+  testWidgets('a member marks the Word as read and sees the week', (tester) async {
+    useTallScreen(tester);
+    final session = makeSession(savedToken: validToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    expect(find.text('2 days in a row. Read today to keep going.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('markWordRead')));
+    await tester.pumpAndSettle();
+    expect(find.text('3 days in a row. Keep going!'), findsOneWidget);
+    expect(find.byKey(const Key('markWordRead')), findsNothing);
   });
 
   testWidgets('the Word tab shows verses and service summaries', (tester) async {
@@ -554,7 +578,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(memberPassword, 'NewPass@2026');
     expect(session.status, SessionStatus.signedIn);
-    expect(find.text('Welcome back, Mary'), findsOneWidget);
+    expect(find.textContaining(', Mary'), findsOneWidget);
     expect(find.text('Reset password'), findsNothing);
   });
 
@@ -645,7 +669,7 @@ void main() {
 
     expect(session.status, SessionStatus.signedIn);
     expect((session.store as MemoryTokenStore).token, staffToken);
-    expect(find.text('Welcome back, Peter'), findsOneWidget);
+    expect(find.textContaining(', Peter'), findsOneWidget);
     expect(find.text('Treasurer'), findsOneWidget);
     expect(find.text('My work'), findsOneWidget);
     expect(find.text('UGX 75,000'), findsOneWidget);

@@ -16,8 +16,8 @@ Flutter app for everyone at the church: members, leaders and staff.
 The app shows what each account is allowed to do, using the permissions set on the website (Users > Permissions).
 Admins see everything.
 
-- **Home:** the Word for Today (verse, reflection and prayer) and the latest service summary come first, then
-  "My work" for staff (quick actions; money totals for top leaders only), announcements, programs and the member's
+- **Home:** the Word for Today (verse, reflection and prayer) and the latest service summary come first,
+  with the member's reading week ("I have read it"), then "My work" for staff (quick actions; money totals for top leaders only), announcements, programs and the member's
   pledge summary.
 - **Word:** Word for Today with earlier verses, Service Summaries, Order of Service (with links to songs) and songs.
 - **Pledges** (members): their own pledges with payment history, and their project and event contributions. Tithe,
@@ -48,7 +48,8 @@ The app talks to the API in the church website repository (`api/member/`), by de
 2. Run on the database: `database/member_mobile_api.sql`, `database/mobile_app_staff.sql` (staff sign-in codes,
    password resets and offertory `recorded_by`), `database/member_content.sql` (verses, songs, Order of Service and
    tips), `database/member_notifications.sql` (notifications) and `database/word_and_finance_access.sql` (verse
-   reflections and prayers, and who may see church finances).
+   reflections and prayers, and who may see church finances) and
+   `database/member_word_reads.sql` (the reading week).
 3. For notifications, run `cron/member_notifications.php` every 10-15 minutes.
 
 Sending codes uses the website's SMTP settings and the active `sms_settings` row.
