@@ -63,7 +63,8 @@ class TodayWordCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (asMap(amen).isNotEmpty) AmenButton(type: 'word', itemKey: _today(), amen: amen, style: buttonStyle),
+                  // With reading days set up, "Amen, I have read it" below does both.
+                  if (week.isEmpty && asMap(amen).isNotEmpty) AmenButton(type: 'word', itemKey: _today(), amen: amen, style: buttonStyle),
                   OutlinedButton.icon(key: const Key('copyVerse'), style: buttonStyle, onPressed: () => _copy(context), icon: const Icon(Icons.copy, size: 18), label: const Text('Copy')),
                   if (onMore != null)
                     OutlinedButton.icon(key: const Key('moreVerses'), style: buttonStyle, onPressed: onMore, icon: const Icon(Icons.menu_book_outlined, size: 18), label: const Text('More verses')),
@@ -153,7 +154,7 @@ class CopyButton extends StatelessWidget {
       );
 }
 
-/// The days this week on which the member read the Word, and the button to mark today.
+/// The days this week on which the member read the Word, and the button that says Amen and records today.
 class ReadingWeek extends StatefulWidget {
   const ReadingWeek({super.key, required this.reading});
 
@@ -227,7 +228,25 @@ class _ReadingWeekState extends State<ReadingWeek> {
             ),
             if (!readToday) ...[
               const SizedBox(height: 16),
-              FilledButton.icon(key: const Key('markWordRead'), onPressed: _saving ? null : _markRead, icon: const Icon(Icons.check), label: const Text('I have read it')),
+              FilledButton.icon(key: const Key('markWordRead'), onPressed: _saving ? null : _markRead, icon: const Icon(Icons.volunteer_activism), label: const Text('Amen, I have read it')),
+            ] else ...[
+              const SizedBox(height: 14),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.check_circle, color: AppColors.success, size: 20),
+                  SizedBox(width: 8),
+                  Flexible(child: Text("Amen. You have read today's Word.", style: TextStyle(fontWeight: FontWeight.w700))),
+                ],
+              ),
+            ],
+            if (_reading['total'] != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'This month: ${asText(_reading['month'], '0')} · In all: ${asText(_reading['total'], '0')} days read.\nChurch leaders can see your reading days, so they can encourage you.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: muted, fontSize: 13, height: 1.45),
+              ),
             ],
           ],
         ),

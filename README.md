@@ -17,7 +17,7 @@ The app shows what each account is allowed to do, using the permissions set on t
 Admins see everything.
 
 - **Home:** the Word for Today (verse, reflection and prayer) and the latest service summary come first,
-  with the member's reading week ("I have read it"), then "My work" for staff (quick actions; money totals for top leaders only), announcements, programs and the member's
+  with the member's reading week ("Amen, I have read it"), then "My work" for staff (quick actions; money totals for top leaders only), announcements, programs and the member's
   pledge summary.
 - **Word:** Word for Today with earlier verses, Prayers, Service Summaries, Order of Service (with links to songs) and songs.
 - **Pledges** (members): their own pledges with payment history, and their project and event contributions. Tithe,

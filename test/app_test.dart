@@ -470,6 +470,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3 days in a row. Keep going!'), findsOneWidget);
     expect(find.byKey(const Key('markWordRead')), findsNothing);
+    expect(find.text("Amen. You have read today's Word."), findsOneWidget);
   });
 
   testWidgets('the Word tab shows verses and service summaries', (tester) async {
