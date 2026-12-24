@@ -927,6 +927,26 @@ void main() {
     expect(searchRecords(items, 'twelve', ['full_name', 'pledge_no']).map((i) => i['full_name']), ['Twelve Person']);
   });
 
+  testWidgets('every dashboard circle is in view on a small phone, four to a row', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final session = makeSession(savedToken: validToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    final circles = [
+      for (final label in ['Word', 'Pray', 'Sunday', 'Songs', 'Programs', 'News', 'Health', 'Education'])
+        tester.getRect(find.byKey(Key('story-$label'))),
+    ];
+    expect({for (final c in circles) c.top}, hasLength(2));
+    expect({for (final c in circles.take(4)) c.top}, hasLength(1));
+    expect(circles.every((c) => c.left >= 0 && c.right <= 320), isTrue);
+    await tester.tap(find.byKey(const Key('story-News')));
+    await tester.pumpAndSettle();
+    expect(find.text('Announcements'), findsWidgets);
+  });
+
   testWidgets('prayers can be filtered, prayed and answered with Amen', (tester) async {
     useTallScreen(tester);
     final session = makeSession();

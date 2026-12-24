@@ -144,7 +144,7 @@ class _Welcome extends StatelessWidget {
   }
 }
 
-/// Circles for what members open most. A gold ring means there is something new.
+/// Circles for what members open most, four to a row so all are in view. A gold ring means there is something new.
 class _Stories extends StatelessWidget {
   const _Stories({required this.onOpen, required this.unreadWord, required this.newSummary});
 
@@ -160,39 +160,43 @@ class _Stories extends StatelessWidget {
       (Icons.church_outlined, 'Sunday', Section.worship, WorshipScreen.summariesTab, newSummary),
       (Icons.library_music_outlined, 'Songs', Section.worship, WorshipScreen.songsTab, false),
       (Icons.event_outlined, 'Programs', Section.church, 1, false),
+      (Icons.campaign_outlined, 'News', Section.church, 0, false),
       (Icons.health_and_safety_outlined, 'Health', Section.church, 2, false),
+      (Icons.school_outlined, 'Education', Section.church, 3, false),
     ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          for (final (icon, label, section, tab, isNew) in items)
-            InkWell(
-              key: Key('story-$label'),
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => onOpen(section, tab),
-              child: SizedBox(
-                width: 78,
-                child: Column(
-                  children: [
-                    Container(
-                      width: 62,
-                      height: 62,
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: isNew ? AppColors.gold : AppColors.outline, width: isNew ? 3 : 1.5)),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: isNew ? AppColors.purple : Colors.white),
-                        child: Icon(icon, color: isNew ? Colors.white : AppColors.purple, size: 25),
+      child: LayoutBuilder(
+        builder: (context, box) => Wrap(
+          runSpacing: 10,
+          children: [
+            for (final (icon, label, section, tab, isNew) in items)
+              InkWell(
+                key: Key('story-$label'),
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => onOpen(section, tab),
+                child: SizedBox(
+                  width: box.maxWidth >= 720 ? 90 : box.maxWidth / 4,
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 62,
+                        height: 62,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: isNew ? AppColors.gold : AppColors.outline, width: isNew ? 3 : 1.5)),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: isNew ? AppColors.purple : Colors.white),
+                          child: Icon(icon, color: isNew ? Colors.white : AppColors.purple, size: 25),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                  ],
+                      const SizedBox(height: 6),
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                    ],
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

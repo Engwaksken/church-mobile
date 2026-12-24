@@ -46,7 +46,7 @@ class TodayWordCard extends StatelessWidget {
                 children: [
                   Icon(Icons.auto_stories, color: AppColors.gold, size: 20),
                   SizedBox(width: 8),
-                  Text('The Word for Today', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  Expanded(child: Text('The Word for Today', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
                 ],
               ),
               const SizedBox(height: 16),
@@ -204,7 +204,7 @@ class _ReadingWeekState extends State<ReadingWeek> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (final d in days)
-                  Semantics(
+                  Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Semantics(
                     label: '${formatDate(d['date'], 'EEEE')}, ${d['read'] == true ? 'read' : 'not read'}',
                     excludeSemantics: true,
                     child: Column(
@@ -223,7 +223,7 @@ class _ReadingWeekState extends State<ReadingWeek> {
                         Text(formatDate(d['date'], 'E'), style: TextStyle(fontSize: 12, color: muted, fontWeight: d['today'] == true ? FontWeight.w700 : FontWeight.w400)),
                       ],
                     ),
-                  ),
+                  ))),
               ],
             ),
             if (!readToday) ...[
