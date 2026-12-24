@@ -6,11 +6,12 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
 import '../widgets/ui.dart';
+import 'faith_views.dart';
 import 'home_shell.dart';
 import 'prayer_views.dart';
 import 'word_views.dart';
 
-/// The Word for today, prayers, service summaries, Order of Service and Church Songs.
+/// The Word for today, prayers, service summaries, lessons, testimonies, prayer requests, Order of Service and Church Songs.
 class WorshipScreen extends StatelessWidget {
   const WorshipScreen({super.key, this.initialTab = 0});
 
@@ -22,13 +23,17 @@ class WorshipScreen extends StatelessWidget {
     (label: 'Word for Today', icon: Icons.auto_stories_outlined),
     (label: 'Prayers', icon: Icons.volunteer_activism_outlined),
     (label: 'Service Summaries', icon: Icons.menu_book_outlined),
+    (label: 'Grow in Faith', icon: Icons.spa_outlined),
+    (label: 'Testimonies', icon: Icons.forum_outlined),
+    (label: 'Prayer Requests', icon: Icons.mark_email_unread_outlined),
     (label: 'Order of Service', icon: Icons.list_alt_outlined),
     (label: 'Church Songs', icon: Icons.library_music_outlined),
   ];
   static const wordTab = 0;
   static const prayersTab = 1;
   static const summariesTab = 2;
-  static const songsTab = 4;
+  static const growTab = 3;
+  static const testimoniesTab = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +50,7 @@ class WorshipScreen extends StatelessWidget {
             tabs: [for (final t in tabs) Tab(text: t.label)],
           ),
         ),
-        body: const TabBarView(children: [DailyWordView(), PrayersView(), ServiceSummariesView(), OrderOfServiceView(), HymnsView()]),
+        body: const TabBarView(children: [DailyWordView(), PrayersView(), ServiceSummariesView(), GrowView(), FellowshipView(testimonies: true), FellowshipView(testimonies: false), OrderOfServiceView(), HymnsView()]),
       ),
     );
   }

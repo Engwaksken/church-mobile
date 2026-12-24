@@ -6,6 +6,7 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
 import '../widgets/ui.dart';
+import 'faith_views.dart';
 import 'home_shell.dart';
 import 'notifications_screen.dart';
 import 'prayer_views.dart';
@@ -45,6 +46,7 @@ class DashboardScreen extends StatelessWidget {
           final verses = List<Map<String, dynamic>>.from(data['verses'] as List? ?? []);
           final summary = asMap(data['service_summary']);
           final prayer = asMap(data['prayer']);
+          final devotional = asMap(data['devotional']);
           final pledges = asMap(data['pledges']);
           final work = asMap(data['work']);
           final announcements = List<Map<String, dynamic>>.from(data['announcements'] as List? ?? []);
@@ -54,6 +56,7 @@ class DashboardScreen extends StatelessWidget {
           final stories = _Stories(
             onOpen: onOpen,
             unreadWord: reading.isNotEmpty && reading['read_today'] != true,
+            newDevotional: devotional.isNotEmpty && asMap(devotional['amen'])['mine'] != true,
             newSummary: summaryDate != null && DateTime.now().difference(summaryDate).inDays <= 7,
           );
           return ListView(
@@ -69,6 +72,10 @@ class DashboardScreen extends StatelessWidget {
               ],
               if (account.hasWork) stories,
               if (prayer.isNotEmpty) PrayNowCard(prayer: prayer, onMore: () => onOpen(Section.worship, WorshipScreen.prayersTab)),
+              if (devotional.isNotEmpty) ...[
+                SectionTitle("Today's devotional", trailing: TextButton(onPressed: () => onOpen(Section.worship, WorshipScreen.growTab), child: const Text('All'))),
+                FaithCard(item: devotional),
+              ],
               if (summary.isNotEmpty) ...[
                 SectionTitle('From our last service', trailing: TextButton(onPressed: () => onOpen(Section.worship, WorshipScreen.summariesTab), child: const Text('All'))),
                 ServiceSummaryCard(summary: summary),
@@ -146,11 +153,12 @@ class _Welcome extends StatelessWidget {
 
 /// Circles for what members open most, four to a row so all are in view. A gold ring means there is something new.
 class _Stories extends StatelessWidget {
-  const _Stories({required this.onOpen, required this.unreadWord, required this.newSummary});
+  const _Stories({required this.onOpen, required this.unreadWord, required this.newSummary, required this.newDevotional});
 
   final void Function(Section section, [int? tab]) onOpen;
   final bool unreadWord;
   final bool newSummary;
+  final bool newDevotional;
 
   @override
   Widget build(BuildContext context) {
@@ -158,10 +166,10 @@ class _Stories extends StatelessWidget {
       (Icons.auto_stories_outlined, 'Word', Section.worship, WorshipScreen.wordTab, unreadWord),
       (Icons.volunteer_activism_outlined, 'Pray', Section.worship, WorshipScreen.prayersTab, false),
       (Icons.church_outlined, 'Sunday', Section.worship, WorshipScreen.summariesTab, newSummary),
-      (Icons.library_music_outlined, 'Songs', Section.worship, WorshipScreen.songsTab, false),
+      (Icons.spa_outlined, 'Grow', Section.worship, WorshipScreen.growTab, newDevotional),
       (Icons.event_outlined, 'Programs', Section.church, 1, false),
       (Icons.campaign_outlined, 'News', Section.church, 0, false),
-      (Icons.health_and_safety_outlined, 'Health', Section.church, 2, false),
+      (Icons.forum_outlined, 'Testimonies', Section.worship, WorshipScreen.testimoniesTab, false),
       (Icons.school_outlined, 'Education', Section.church, 3, false),
     ];
     return Padding(

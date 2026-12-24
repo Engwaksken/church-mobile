@@ -178,6 +178,30 @@ http.Response fakeApi(http.Request request, {bool expireToken = false}) {
       }(),
     'amen' => json(200, {'success': true, 'amen': {'count': 5, 'mine': true}}),
     'mark_word_read' => json(200, {'success': true, 'reading': wordReading(true)}),
+    'grow' => json(200, {
+        'success': true,
+        'empty': 'No Bible study lesson has been published yet.',
+        'items': request.url.queryParameters['type'] == 'study'
+            ? <Object>[]
+            : [
+                {'id': 7, 'type': 'devotional', 'title': 'Abide in Him', 'series': '', 'lesson_no': 0, 'date': '2026-12-24', 'reference': 'John 15:4', 'body': 'Stay close to Jesus.', 'questions': '', 'prayer_point': 'Keep me near', 'amen': {'count': 0, 'mine': false}},
+              ],
+      }),
+    'fellowship' => json(200, {
+        'success': true,
+        'items': [
+          {'id': 3, 'title': 'God provided', 'body': 'I found work.', 'by': 'A church member', 'date': '2026-12-20', 'amen': {'count': 1, 'mine': false}},
+        ],
+        'mine': sentFellowship.isEmpty
+            ? <Object>[]
+            : [
+                {'id': 9, 'title': sentFellowship.last['title'], 'body': '', 'status': 'Pending', 'status_text': 'Sent to the church leaders', 'date': '2026-12-24', 'reply': '', 'share': false},
+              ],
+      }),
+    'send_fellowship' => () {
+        sentFellowship.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return json(200, {'success': true, 'message': 'Your request has reached the church leaders.'});
+      }(),
     'service_summaries' => json(200, {'success': true, 'items': [serviceSummary]}),
     'logout' => json(200, {'success': true}),
     'notification_settings' => json(200, {
@@ -304,6 +328,7 @@ const prayers = [
 const serviceSummary = {
   'id': 1, 'title': 'Third Sunday', 'service_date': '2026-12-20', 'preacher': 'Rev Test', 'theme': 'Walking by faith',
   'readings': 'Hebrews 11', 'lessons': 'Faith trusts God.', 'recommendations': 'Read Hebrews 11 together.', 'recording_url': '',
+  'sermon_title': 'Trust Him', 'memory_verse': 'Now faith is the substance', 'questions': '1. Whom do I trust?\n2. Why?', 'prayer_points': '- More faith',
 };
 
 Map<String, dynamic> wordReading(bool readToday) => {
@@ -324,6 +349,8 @@ Session makeSession({String? savedToken, bool expireToken = false}) {
   );
   return Session(api: api, store: MemoryTokenStore(savedToken));
 }
+
+final sentFellowship = <Map<String, dynamic>>[];
 
 Future<void> signIn(WidgetTester tester, String identifier, String password) async {
   await tester.enterText(find.byKey(const Key('identifier')), identifier);
@@ -521,7 +548,7 @@ void main() {
     expect(find.text('Second verse'), findsNothing);
     expect(find.text('My pledges'), findsNothing);
     await tester.scrollUntilVisible(find.text('Faith trusts God.'), 150, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Walking by faith'), findsOneWidget);
+    expect(find.text('Trust Him'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('My pledges'), 200, scrollable: find.byType(Scrollable).first);
   });
 
@@ -552,7 +579,43 @@ void main() {
     expect(find.text('Second verse'), findsOneWidget);
     await tester.tap(find.text('Service Summaries'));
     await tester.pumpAndSettle();
+    expect(find.text('Trust Him'), findsOneWidget);
+    expect(find.text('Theme: Walking by faith'), findsOneWidget);
+    expect(find.text('Now faith is the substance'), findsOneWidget);
     expect(find.text('Read Hebrews 11 together.'), findsOneWidget);
+  });
+
+  testWidgets('members read lessons and send a private prayer request', (tester) async {
+    useTallScreen(tester);
+    final session = makeSession(savedToken: validToken);
+    await session.restore();
+    await tester.pumpWidget(MemberApp(session: session));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('story-Grow')));
+    await tester.pumpAndSettle();
+    expect(find.text('Abide in Him'), findsOneWidget);
+    expect(find.text('Keep me near'), findsOneWidget);
+    await tester.ensureVisible(find.text('Bible Study'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bible Study'));
+    await tester.pumpAndSettle();
+    expect(find.text('No Bible study lesson has been published yet.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Prayer Requests'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Prayer Requests'));
+    await tester.pumpAndSettle();
+    expect(find.text('I found work.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('write-request')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await tester.pumpAndSettle();
+    expect(find.text('Write a short title and your message.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('fellowship-title')), 'My exams');
+    await tester.enterText(find.byKey(const Key('fellowship-body')), 'Please pray');
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await tester.pumpAndSettle();
+    expect(sentFellowship.single, {'kind': 'request', 'title': 'My exams', 'body': 'Please pray', 'show_name': false, 'share': false});
+    expect(find.text('Sent to the church leaders · 24 Dec 2026'), findsOneWidget);
   });
 
   testWidgets('members see pledges, projects and events, never tithe or collections', (tester) async {
@@ -936,7 +999,7 @@ void main() {
     await tester.pumpWidget(MemberApp(session: session));
     await tester.pumpAndSettle();
     final circles = [
-      for (final label in ['Word', 'Pray', 'Sunday', 'Songs', 'Programs', 'News', 'Health', 'Education'])
+      for (final label in ['Word', 'Pray', 'Sunday', 'Grow', 'Programs', 'News', 'Testimonies', 'Education'])
         tester.getRect(find.byKey(Key('story-$label'))),
     ];
     expect({for (final c in circles) c.top}, hasLength(2));

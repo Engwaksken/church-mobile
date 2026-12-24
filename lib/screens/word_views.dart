@@ -8,6 +8,7 @@ import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/remote_view.dart';
 import '../widgets/ui.dart';
+import 'faith_views.dart';
 
 /// The Word for today: verse, reflection and prayer on the brand gradient, then the member's reading week.
 /// [onMore] adds a button to more verses. [reading] is null for staff, or until the website is set up for it.
@@ -329,7 +330,10 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
     final title = asText(s['title']);
     final preacher = asText(s['preacher']);
     final by = preacher.isEmpty ? title : preacher;
-    final theme = asText(s['theme'], title);
+    final sermon = asText(s['sermon_title']);
+    final theme = asText(s['theme']);
+    final heading = sermon.isNotEmpty ? sermon : (theme.isNotEmpty ? theme : title);
+    final memoryVerse = asText(s['memory_verse']);
     final readings = asText(s['readings']);
     final lessons = asText(s['lessons']);
     final live = asText(s['recommendations']);
@@ -373,7 +377,8 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
               ),
             ],
             const SizedBox(height: 14),
-            Text(theme, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.3)),
+            Text(heading, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.3)),
+            if (theme.isNotEmpty && theme != heading) Text('Theme: $theme', style: TextStyle(color: muted)),
             if (readings.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(readings, style: const TextStyle(color: AppColors.purple, fontWeight: FontWeight.w700)),
@@ -387,6 +392,22 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
                   onPressed: () => setState(() => _open = true),
                   child: const Text('Read more'),
                 ),
+            ],
+            if (memoryVerse.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: AppColors.field, borderRadius: BorderRadius.circular(14)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Memory verse', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.purple)),
+                    const SizedBox(height: 3),
+                    Text(memoryVerse, style: const TextStyle(fontFamily: 'serif', fontSize: 17, height: 1.5)),
+                  ],
+                ),
+              ),
             ],
             if (live.isNotEmpty) ...[
               const SizedBox(height: 14),
@@ -404,6 +425,8 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
                 ),
               ),
             ],
+            TeachingList('Think about it', s['questions'], numbered: true),
+            TeachingList('Pray', s['prayer_points']),
             if (recording.isNotEmpty) ...[
               const SizedBox(height: 12),
               const Text('Recording', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -414,7 +437,7 @@ class _ServiceSummaryCardState extends State<ServiceSummaryCard> {
               spacing: 8,
               children: [
                 AmenButton(type: 'summary', itemKey: asText(s['id']), amen: s['amen']),
-                CopyButton(text: [theme, if (readings.isNotEmpty) 'Readings: $readings', if (lessons.isNotEmpty) lessons, if (live.isNotEmpty) 'Live it this week: $live'].join('\n')),
+                CopyButton(text: [heading, if (memoryVerse.isNotEmpty) 'Memory verse: $memoryVerse', if (readings.isNotEmpty) 'Readings: $readings', if (lessons.isNotEmpty) lessons, if (live.isNotEmpty) 'Live it this week: $live'].join('\n')),
               ],
             ),
           ],
