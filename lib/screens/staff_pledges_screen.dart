@@ -85,12 +85,7 @@ class _StaffPledgesScreenState extends State<StaffPledgesScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Pledges'),
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: 'All pledges'),
-              Tab(text: 'Payments'),
-            ],
-          ),
+          bottom: const RingTabBar(labels: ['All pledges', 'Payments']),
         ),
         floatingActionButton: FutureBuilder<Map<String, dynamic>>(
           future: _options,
