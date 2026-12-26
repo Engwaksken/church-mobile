@@ -9,6 +9,7 @@ import 'church_screen.dart';
 import 'dashboard_screen.dart';
 import 'edit_profile_screen.dart';
 import 'giving_screen.dart';
+import 'notes_screen.dart';
 import 'notification_settings_screen.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
@@ -222,6 +223,7 @@ class _Menu extends StatelessWidget {
           item(Icons.home_outlined, 'Home', Section.home),
           heading('Word of God'),
           for (final (i, t) in WorshipScreen.tabs.indexed) item(t.icon, t.label, Section.worship, i),
+          if (account.isMember) action(Icons.edit_note, 'My Notes', () => const NotesScreen(), key: const Key('menuNotes')),
           if (account.isMember) ...[
             heading('My pledges & support'),
             for (final (i, t) in GivingScreen.tabs.indexed) item(t.icon, t.label, Section.giving, i),
